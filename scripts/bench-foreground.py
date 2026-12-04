@@ -4,20 +4,19 @@
 Usage:
   python3 scripts/bench-foreground.py <path-to-Mac-Word.app> [document] [--port=7998]
 
-The app is started with `open` (so it comes to the front and draws; a window launched behind
-others isn't composited, and its GPU memory doesn't move), with an isolated profile and the
+The app is launched and brought to the front by process ID, with an isolated profile and the
 control channel. Without a document, a 40-section, about 17,000-word Markdown file is written
 to a temporary folder and opened. The physical footprint and its main categories are printed at
 100%, at page width, at 300% and at page width after moving to the end, each once the app has
 settled: 8 seconds after the step, past the caret's 5-second blink (while it blinks, Metal holds
 about 50 MB more). Requires macOS (`open`, `footprint`).
 """
-import json
+import plistlib
+from pathlib import Path
+from bench_control import send, stop
 import os
 import random
 import re
-import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -45,44 +44,40 @@ def main() -> int:
         return 2
     app = os.path.abspath(args[0])
     port = int(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--port=")), "7998"))
-    profile = tempfile.mkdtemp(prefix="mac-word-fg-")
-    doc = os.path.abspath(args[1]) if len(args) > 1 else long_document(profile)
-    subprocess.run(["open", "-n", "-a", app, "--env", f"MACWORD_PROFILE_DIR={profile}", "--args", "--control", str(port), doc], check=True)
+    with tempfile.TemporaryDirectory(prefix="mac-word-fg-") as profile:
+        doc = os.path.abspath(args[1]) if len(args) > 1 else long_document(profile)
+        contents = Path(app) / "Contents"
+        with (contents / "Info.plist").open("rb") as stream:
+            binary = contents / "MacOS" / plistlib.load(stream)["CFBundleExecutable"]
+        proc = subprocess.Popen([binary, "--control", str(port), doc], env=dict(os.environ, MACWORD_PROFILE_DIR=profile))
+        try:
+            return benchmark(proc, port, profile)
+        finally:
+            stop(proc)
+
+
+def benchmark(proc, port, profile):
     keyfile = os.path.join(profile, f"control-key.local-{port}")
     t0 = time.monotonic()
     key = None
     while time.monotonic() - t0 < 60 and not key:
+        if proc.poll() is not None:
+            print("benchmark process exited before handshake")
+            return 1
         if os.path.exists(keyfile):
-            key = open(keyfile, encoding="utf-8").read().strip()
+            key = Path(keyfile).read_text(encoding="utf-8").strip()
         time.sleep(0.05)
     if not key:
         print("no control key appeared")
         return 1
-    pid = int(subprocess.check_output(["pgrep", "-n", "-f", f"control {port}"]).decode().split()[0])
-
-    def send(method, params=None):
-        def exchange(stream, request):
-            stream.write(json.dumps(request) + "\n")
-            stream.flush()
-            return json.loads(stream.readline())
-
-        request = {"id": 2, "method": method, "params": params or {}}
-        with socket.create_connection(("127.0.0.1", port), timeout=60) as sock, sock.makefile("rw") as stream:
-            auth = exchange(stream, {"id": 1, "method": "auth", "params": {"token": key}})
-            if auth.get("ok"):
-                reply = exchange(stream, request)
-            else:
-                reply = None
-        if reply is None:
-            # The original release expected the key on every request.
-            with socket.create_connection(("127.0.0.1", port), timeout=60) as sock, sock.makefile("rw") as stream:
-                reply = exchange(stream, {**request, "key": key})
-        if not reply.get("ok"):
-            raise RuntimeError(f"{method}: {reply}")
-        return reply["result"]
+    pid = proc.pid
+    send(port, key, "ui.inspect")
+    # Activate exactly the application instance we launched.
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", "ObjC.import('AppKit'); "
+                    f"$.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).activateWithOptions(2)"], check=True)
 
     def run(command, params=None):
-        return send("engine.execute", {"command": command, "params": params or {}})
+        return send(port, key, "engine.execute", {"command": command, "params": params or {}})
 
     def measure(label):
         out = subprocess.run(["footprint", "-p", str(pid)], capture_output=True, text=True).stdout
@@ -96,29 +91,21 @@ def main() -> int:
               f"window surfaces {cats.get('IOSurface', '0'):8s} heap {cats.get('Malloc Small', '0'):8s} "
               f"large blocks {cats.get('Malloc Large', '0')}", flush=True)
 
-    try:
-        settle = 8
-        time.sleep(settle + 2)
-        measure("100%")
-        run("view.zoom", {"value": "pageWidth"})
-        time.sleep(settle)
-        measure("page width")
-        run("view.zoom", {"value": 300})
-        time.sleep(settle)
-        measure("300%")
-        run("view.zoom", {"value": "pageWidth"})
-        for _ in range(3):
-            run("caret.docEnd")
-            time.sleep(1)
-        time.sleep(settle)
-        measure("page width, at end")
-    finally:
-        try:
-            send("app.quit")
-        except Exception:
-            pass
-        time.sleep(2)
-        shutil.rmtree(profile, ignore_errors=True)
+    settle = 8
+    time.sleep(settle + 2)
+    measure("100%")
+    run("view.zoom", {"value": "pageWidth"})
+    time.sleep(settle)
+    measure("page width")
+    run("view.zoom", {"value": 300})
+    time.sleep(settle)
+    measure("300%")
+    run("view.zoom", {"value": "pageWidth"})
+    for _ in range(3):
+        run("caret.docEnd")
+        time.sleep(1)
+    time.sleep(settle)
+    measure("page width, at end")
     return 0
 
 

@@ -10,10 +10,9 @@ the capture keeps a window-sized GPU texture (17 MB at the default size) that or
 allocates. Idle RSS, physical footprint and the graphics/malloc breakdown are printed
 after a few idle seconds. Requires macOS (`ps`, `footprint`, `vmmap`).
 """
-import json
+from bench_control import send, stop
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -54,22 +53,16 @@ def main() -> int:
             return 1
         key_time = time.monotonic() - t0
 
-        def send(method, params=None):
-            sock = socket.create_connection(("127.0.0.1", port), timeout=60)
-            stream = sock.makefile("rw")
-            stream.write(json.dumps({"id": 1, "key": key, "method": method, "params": params or {}}) + "\n")
-            stream.flush()
-            line = stream.readline()
-            sock.close()
-            return json.loads(line)
-
         first = None
         while time.monotonic() - t0 < 60:
             try:
-                if send("ui.inspect").get("ok"):
-                    first = time.monotonic() - t0
-                    break
-            except Exception:
+                send(port, key, "ui.inspect")
+                first = time.monotonic() - t0
+                break
+            except PermissionError as error:
+                print(error)
+                return 1
+            except (ConnectionError, TimeoutError):
                 pass
             time.sleep(0.05)
         if first is None:
@@ -92,7 +85,7 @@ def main() -> int:
                 print(f"  {line.strip()}")
         # Leave through the app so it removes its control key and exits cleanly.
         try:
-            send("app.quit")
+            send(port, key, "app.quit")
         except Exception:
             pass
         try:
@@ -101,8 +94,7 @@ def main() -> int:
             proc.terminate()
         return 0
     finally:
-        if proc.poll() is None:
-            proc.terminate()
+        stop(proc)
         if not given_profile:
             shutil.rmtree(profile, ignore_errors=True)
 
