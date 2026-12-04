@@ -180,3 +180,26 @@ fn settle_discard(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Sett
     }
     Settle::Done
 }
+
+pub(crate) fn confirm_plain_copy(app: &mut WordApp, command: &str, params: Value) {
+    let path = params["path"].as_str().unwrap_or_default();
+    let prompt = StandardPrompt::custom(format!("Anyone with access to {path} will be able to read this copy without a password."))
+        .title(tl!("Save an unencrypted copy?"))
+        .button(PromptChoice::Cancel, tl!("Cancel"))
+        .button(PromptChoice::Proceed, tl!("Save a Copy"))
+        .tag((app.session.document_id(), command.to_owned(), params));
+    open_with(app, None, Keyed::new("plainCopy", prompt), DialogHooks { prepare: None, settle: settle_plain_copy });
+}
+
+fn settle_plain_copy(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Settle {
+    let Some(result) = app.dialog_host.take_by_id::<Keyed<StandardPrompt>>(id) else { return Settle::Keep };
+    if let DialogResult::Ok(mut answer) = result
+        && matches!(answer.choice, PromptChoice::Proceed)
+        && let Some((doc, command, mut params)) = answer.take_tag::<(u64, String, Value)>()
+        && app.session.document_id() == doc
+    {
+        params["allowUnencryptedCopy"] = json!(true);
+        if let Err(e) = app.execute(&command, params) { app.status(e); }
+    }
+    Settle::Done
+}
