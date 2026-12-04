@@ -13,6 +13,7 @@ pub(crate) mod doc_state;
 pub mod file_access;
 pub(crate) mod ime;
 pub mod io;
+mod disk_revision;
 mod io_ext;
 pub mod keymap;
 pub(crate) mod locale;
