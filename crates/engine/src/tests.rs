@@ -14565,3 +14565,33 @@ fn a_range_paste_formatting_keeps_the_targets_link_and_tracked_marks() {
     assert!(c.ins.is_some(), "Paste Formatting kept the insertion mark");
     assert_eq!(c.bold, Some(true));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn guarded_save_preserves_document_and_protection_state() {
+    let dir = scratch_dir("guarded-save");
+    let path = dir.join("notes.docx");
+    let copy = dir.join("my-notes.docx");
+    let plain = dir.join("notes.rtf");
+    let mut editor = s();
+    run(&mut editor, "document.setText", json!({"text":"Draft"}));
+    run(&mut editor, "file.saveAs", json!({"path":path}));
+    let mut other = s();
+    run(&mut other, "file.open", json!({"path":path}));
+    run(&mut other, "document.setText", json!({"text":"External revision"}));
+    run(&mut other, "file.save", json!({}));
+    run(&mut editor, "document.setText", json!({"text":"Local revision"}));
+    assert!(editor.run("file.save", &json!({})).unwrap_err().to_string().contains("changed on disk"));
+    assert!(editor.dirty);
+    assert_eq!(text(&editor), "Local revision");
+    assert!(editor.run("file.saveAs", &json!({"path":copy,"password":"test secret","format":"invalid"})).is_err());
+    assert!(editor.password.is_none());
+    run(&mut editor, "file.saveAs", json!({"path":copy,"password":"test secret"}));
+    assert!(editor.run("file.saveAs", &json!({"path":plain})).is_err());
+    assert!(!plain.exists());
+    run(&mut editor, "file.saveAs", json!({"path":plain,"allowUnencryptedCopy":true}));
+    assert_eq!(editor.path.as_ref(), Some(&copy));
+    assert!(editor.password.is_some());
+    assert_eq!(crate::io::open_path(&path).unwrap().plain_text(StoryRef::Body), "External revision");
+    std::fs::remove_dir_all(dir).unwrap();
+}

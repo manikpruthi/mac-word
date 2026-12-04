@@ -1,6 +1,7 @@
 """Authenticated client shared by the local benchmark scripts."""
 import json
 import socket
+from subprocess import TimeoutExpired
 
 
 def send(port, key, method, params=None):
@@ -32,4 +33,3 @@ def stop(proc):
             proc.wait()
 
 
-from subprocess import TimeoutExpired

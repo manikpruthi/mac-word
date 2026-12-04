@@ -12,6 +12,7 @@ after a few idle seconds. Requires macOS (`ps`, `footprint`, `vmmap`).
 """
 from bench_control import send, stop
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -42,7 +43,7 @@ def main() -> int:
                 return 1
             try:
                 if os.path.exists(keyfile):
-                    key = open(keyfile, encoding="utf-8").read().strip()
+                    key = Path(keyfile).read_text(encoding="utf-8").strip()
                     if key:
                         break
             except OSError:
