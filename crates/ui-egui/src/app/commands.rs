@@ -34,6 +34,14 @@ impl WordApp {
     /// Close, Envelopes, Labels and Finish & Merge on a document with unsaved changes first ask
     /// Save / Don't Save / Cancel, and the command runs once that is answered (`ui.saveChanges`).
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        if matches!(id, "file.save" | "file.saveAs")
+            && self.session.password.is_some()
+            && params.get("path").and_then(Value::as_str).is_some_and(|path| !wordcraft_engine::io::can_encrypt(path))
+            && params.get("allowUnencryptedCopy").and_then(Value::as_bool) != Some(true)
+        {
+            dialogs::prompts::confirm_plain_copy(self, id, params);
+            return Ok(json!({"pending":"plainCopy"}));
+        }
         // Undo and Redo act on whole steps: a SmartArt typing run still open is folded into its one step first,
         // or Undo would take back only the last keystroke of it.
         if matches!(id, "edit.undo" | "edit.undoTo" | "edit.redo") {
@@ -154,6 +162,13 @@ impl WordApp {
             // Inspect only the suffix bytes: no full-name allocation or UTF-8 slicing.
             let has_pdf_suffix = name.as_bytes().last_chunk::<4>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".pdf"));
             let name = if id == "file.exportPdf" && !has_pdf_suffix { format!("{name}.pdf") } else { name };
+            if matches!(id, "file.save" | "file.saveAs")
+                && self.session.password.is_some()
+                && !wordcraft_engine::io::can_encrypt(&name)
+                && params.get("allowUnencryptedCopy").and_then(Value::as_bool) != Some(true)
+            {
+                return Err("Confirm an unencrypted copy before downloading this format.".into());
+            }
             // A save with a password encrypts this and later saves (`file.save`'s `password`).
             if matches!(id, "file.save" | "file.saveAs")
                 && let Some(pw) = params.get("password").filter(|v| !v.is_null())
@@ -195,7 +210,9 @@ impl WordApp {
             };
             // An export is a copy, and so is a save in a format that doesn't keep everything (a
             // page image, plain text): the document itself still has unsaved changes.
-            let marked_saved = matches!(id, "file.save" | "file.saveAs") && keeps_everything(&name);
+            let marked_saved = matches!(id, "file.save" | "file.saveAs")
+                && keeps_everything(&name)
+                && (self.session.password.is_none() || wordcraft_engine::io::can_encrypt(&name));
             // The ticket's answer may be a failure: what the save stamped is put back then (`settle_saves`).
             let undo_stamp: Option<Box<dyn FnOnce(&mut wordcraft_engine::Session)>> = matches!(id, "file.save" | "file.saveAs").then(|| {
                 let dirty = dirty_before;

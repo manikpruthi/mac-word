@@ -45,6 +45,7 @@ pub struct DocState {
     pub(super) pending: Option<CharProps>,
     pub(super) pending_at: Option<Pos>,
     pub(super) path: Option<PathBuf>,
+    pub(super) disk_revision: Option<crate::io::disk_revision::DiskRevision>,
     pub(super) file_name: Option<String>,
     pub(super) dirty: bool,
     pub(super) pending_move: Option<crate::cmd::moves::PendingMove>,
@@ -102,6 +103,7 @@ impl DocState {
             pending: None,
             pending_at: None,
             path: None,
+            disk_revision: None,
             file_name: None,
             dirty: false,
             pending_move: None,
@@ -206,6 +208,7 @@ impl Session {
             pending: _,
             pending_at: _,
             path: _,
+            disk_revision: _,
             file_name: _,
             dirty: _,
             pending_move: _,
@@ -309,6 +312,7 @@ impl Session {
             pending,
             pending_at,
             path,
+            disk_revision,
             file_name,
             dirty,
             pending_move,
@@ -359,6 +363,7 @@ impl Session {
         swap(&mut self.pending, pending);
         swap(&mut self.pending_at, pending_at);
         swap(&mut self.path, path);
+        swap(&mut self.disk_revision, disk_revision);
         swap(&mut self.file_name, file_name);
         swap(&mut self.dirty, dirty);
         swap(&mut self.pending_move, pending_move);

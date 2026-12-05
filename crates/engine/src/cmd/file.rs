@@ -94,9 +94,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("file.save", "Save", "File", save)
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
-            .params(r#"{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport)}"#)
+            .params(r#"{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "allowUnencryptedCopy"?: bool (confirm a separate unencrypted copy), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport)}"#)
             .pure(),
-        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string (as file.save), "strict"?: bool (as file.save)}"#).pure(),
+        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "allowUnencryptedCopy"?: bool, "markup"?: bool, "format"?: string (as file.save), "strict"?: bool (as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
         // to undo; it marks the document as changed itself.
         CommandSpec::new("file.encrypt", "Encrypt with Password", "File › Info › Protect Document", encrypt)
@@ -257,7 +257,16 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     }
     let password = p::str(v, "password");
     // An empty file opens as a new blank document that saves back to it (#1384).
+    let revision = if p::str(v, "data").is_none() {
+        crate::file_access::check_read(path).map_err(CmdError::Failed)?;
+        crate::io::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))?
+    } else {
+        None
+    };
     let (doc, encrypted) = read_document(s, path, v)?;
+    if revision.is_some() && crate::io::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))? != revision {
+        return Err(CmdError::Failed("Document changed while opening. Please reopen it.".into()));
+    }
     match s.used_because() {
         None => s.set_document(doc),
         Some(why) => {
@@ -269,6 +278,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         super::view::restore_zoom(s, z);
     }
     s.path = Some(path.into());
+    s.disk_revision = revision;
     // A Markdown file's own text, for the view to show and Save to write back as it is.
     if super::md_source::is_markdown_file(std::path::Path::new(path)) {
         s.md_file = markdown_file_text(path, v);
@@ -393,6 +403,10 @@ fn encrypt(s: &mut Session, v: &Value) -> CmdResult {
 /// Executes `file.save`: writes the document or text to disk, preserving exact file text for
 /// unedited Markdown files, and updating session path and dirty state.
 fn save(s: &mut Session, v: &Value) -> CmdResult {
+    save_inner(s, v, false)
+}
+
+fn save_inner(s: &mut Session, v: &Value, explicit_save_as: bool) -> CmdResult {
     let path = match p::str(v, "path").map(std::path::PathBuf::from).or_else(|| s.path.clone()) {
         Some(p) => p,
         None => {
@@ -401,7 +415,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         }
     };
     check_strict_output(p::bool(v, "strict").unwrap_or(false), &path.to_string_lossy())?;
-    if let Some(pw) = v.get("password").filter(|pw| !pw.is_null()) {
+    let requested = if let Some(pw) = v.get("password").filter(|pw| !pw.is_null()) {
         let Some(pw) = pw.as_str().filter(|pw| !pw.is_empty()) else {
             return Err(CmdError::Params("`password` must be a non-empty string (file.encrypt removes a password)".into()));
         };
@@ -411,9 +425,10 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             ));
         }
         wordcraft_docx::check_password(pw).map_err(|e| CmdError::Params(e.to_string()))?;
-        s.clear_recovery_before_password()?;
-        s.password = Some(crate::io::Password::new(pw));
-    }
+        Some(crate::io::Password::new(pw))
+    } else {
+        None
+    };
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let mut opts = export_options(s, v);
     match v.get("format").filter(|f| !f.is_null()) {
@@ -429,31 +444,58 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     // Undone below if the write fails: a failed save (no permission, disk full, a bad path)
     // must not leave the document's own save stamps — zoom, modified/created, author, revision —
     // changed, or a later save would persist them for a write that never actually happened.
+    crate::file_access::check_write(&path.to_string_lossy()).map_err(CmdError::Failed)?;
+    let baseline = crate::io::disk_revision::DiskRevision::read(&path).map_err(|e| CmdError::Failed(e.to_string()))?;
+    let own_file =
+        s.path.as_ref().is_some_and(|old| old == &path || crate::io::canonical(old).is_some_and(|p| Some(p) == crate::io::canonical(&path)));
+    if own_file
+        && s.disk_revision.is_some()
+        && s.disk_revision != baseline
+        && !(explicit_save_as && baseline.is_none())
+    {
+        return Err(CmdError::Failed("This document changed on disk. Use Save As to keep your edits in a separate file.".into()));
+    }
+    let plain_copy = s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy());
+    if plain_copy && (own_file || !p::bool(v, "allowUnencryptedCopy").unwrap_or(false)) {
+        return Err(CmdError::Params(
+            "This format writes an unencrypted copy. Choose an encrypted format, or confirm a separate copy with allowUnencryptedCopy.".into(),
+        ));
+    }
     let before_stamp =
         (s.doc.settings.zoom, s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
     s.stamp_save();
-    let password = s.password.as_ref().map(crate::io::Password::as_str);
+    let password = requested.as_ref().or(s.password.as_ref()).map(crate::io::Password::as_str);
     // A header/footer just made and left empty isn't saved (#960).
     let copy = super::insert::saved_copy(s);
     // A Markdown file's own text goes back as it is while it still says what the document holds;
     // once it doesn't (an edit in the formatted view), the document is written out again.
     let exact = super::md_source::text_to_save(s, &path, opts.markup);
     let rewritten = exact.is_none() && !s.md_file.is_empty() && super::md_source::is_markdown_file(&path);
-    let written = match &exact {
-        Some(text) => crate::io::save_text_path(&path, text),
-        None => crate::io::save_path_with(&path, copy.as_ref().unwrap_or(&s.doc), password, &opts),
-    };
-    if let Err(e) = written {
-        (s.doc.settings.zoom, s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before_stamp;
-        return Err(CmdError::Failed(e));
-    }
     let encrypted = password.is_some() && crate::io::can_encrypt(&path.to_string_lossy());
+    let written = match &exact {
+        Some(text) => crate::io::write_revision(&path, text.as_bytes(), baseline),
+        None => crate::io::save_bytes_with(&path.to_string_lossy(), copy.as_ref().unwrap_or(&s.doc), password, &opts)
+            .and_then(|bytes| crate::io::write_revision(&path, &bytes, baseline)),
+    };
+    let written = match written {
+        Ok(revision) => revision,
+        Err(e) => {
+            (s.doc.settings.zoom, s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before_stamp;
+            return Err(CmdError::Failed(e));
+        }
+    };
+    if requested.is_some() {
+        s.clear_recovery_before_password().map_err(|e| CmdError::Failed(format!("Encrypted file written, but recovery cleanup failed: {e}")))?;
+        s.password = requested;
+    }
     // A save in a format that doesn't keep everything (plain text, Markdown, a page image) is a
     // copy, except over the document's own file: a note.txt opened and saved is saved (#2376).
     // A Markdown file saved as another one loses nothing its own save wouldn't: it moves there.
-    let own_file = s.path.as_deref() == Some(path.as_path());
     let markdown_to_markdown = super::md_source::is_markdown_file(&path) && s.path.as_deref().is_some_and(super::md_source::is_markdown_file);
-    if own_file || markdown_to_markdown || ["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"].contains(&ext.as_str()) {
+    if !plain_copy
+        && (own_file || markdown_to_markdown || ["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"].contains(&ext.as_str()))
+    {
+        s.disk_revision = Some(written);
         s.path = Some(path.clone());
         s.dirty = false;
         s.relayout();
@@ -481,7 +523,7 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
         s.push_ui_request(json!({"open": "saveAs"}));
         return Ok(json!({"saved": false}));
     }
-    save(s, v)
+    save_inner(s, v, true)
 }
 
 /// How a copy is written: Print Markup from the command's `markup`, else the File › Print

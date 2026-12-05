@@ -15,6 +15,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// temporary file. If the destination's folder refuses the temporary file, a new file
 /// is created directly and removed on failure; an existing file is left untouched.
 pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_checked(path, bytes, crate::io::disk_revision::DiskRevision::read(path)?).map(|_| ())
+}
+
+pub(super) fn write_checked(
+    path: &Path,
+    bytes: &[u8],
+    baseline: Option<crate::io::disk_revision::DiskRevision>,
+) -> io::Result<crate::io::disk_revision::DiskRevision> {
     let permissions = match fs::metadata(path) {
         Ok(meta) if meta.is_file() => Some(meta.permissions()),
         Ok(_) => None,
@@ -24,6 +32,8 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // A new document gets the usual mode (0666 less the umask); a replaced one keeps its own,
     // and its temporary file stays private until that mode is applied.
     let private = permissions.is_some();
+    let mut revision = None;
+    let mut lock = None;
     let written = replace_with(path, private, |file| {
         file.write_all(bytes)?;
         if let Some(permissions) = permissions {
@@ -31,9 +41,25 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         }
         // Synchronize the prepared file before replacing the destination. Directory durability
         // and network-filesystem/power-loss guarantees are outside this operation's contract.
-        sync_file(file)
+        sync_file(file)?;
+        revision = Some(crate::io::disk_revision::DiskRevision::from_metadata(&file.metadata()?)?);
+        #[cfg(unix)]
+        {
+            let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            let dir = File::open(parent)?;
+            dir.lock()?;
+            lock = Some(dir);
+        }
+        #[cfg(not(unix))]
+        let _: &mut Option<File> = &mut lock;
+        let current = crate::io::disk_revision::DiskRevision::read(path)?;
+        if current != baseline && !(baseline.is_none() && current == revision) {
+            return Err(io::Error::other("Document changed during save. Use Save As to keep your edits."));
+        }
+        Ok(())
     });
-    written.map_err(explain)
+    written.map_err(explain)?;
+    revision.ok_or_else(|| io::Error::other("Missing saved file revision"))
 }
 
 /// Flushes `file` to stable storage (`sync_all`). On Apple platforms that is a full flush
