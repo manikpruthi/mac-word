@@ -162,6 +162,13 @@ impl WordApp {
             // Inspect only the suffix bytes: no full-name allocation or UTF-8 slicing.
             let has_pdf_suffix = name.as_bytes().last_chunk::<4>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".pdf"));
             let name = if id == "file.exportPdf" && !has_pdf_suffix { format!("{name}.pdf") } else { name };
+            if matches!(id, "file.save" | "file.saveAs")
+                && self.session.password.is_some()
+                && !wordcraft_engine::io::can_encrypt(&name)
+                && params.get("allowUnencryptedCopy").and_then(Value::as_bool) != Some(true)
+            {
+                return Err("Confirm an unencrypted copy before downloading this format.".into());
+            }
             // A save with a password encrypts this and later saves (`file.save`'s `password`).
             if matches!(id, "file.save" | "file.saveAs")
                 && let Some(pw) = params.get("password").filter(|v| !v.is_null())

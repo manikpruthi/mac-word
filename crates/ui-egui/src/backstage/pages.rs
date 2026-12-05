@@ -157,7 +157,7 @@ fn protect(ui: &mut Ui, app: &mut WordApp, info: &serde_json::Value) {
     subheading(ui, "Protect Document");
     let encrypted = info.get("encrypted").and_then(|v| v.as_bool()).unwrap_or(false);
     let _ = Text::new(if encrypted {
-        label("A password is required to open this document.")
+        label("Word and OpenDocument files saved with this password require it to open.")
     } else {
         label("Anyone can open this document. Encrypt it with a password to keep it private.")
     })
