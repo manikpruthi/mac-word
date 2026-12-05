@@ -2,6 +2,7 @@
 
 use wordcraft_doc::Document;
 
+pub(crate) mod disk_revision;
 #[cfg(not(target_arch = "wasm32"))]
 mod safe_save;
 
@@ -971,8 +972,8 @@ pub fn decode_text(b: &[u8]) -> String {
 pub(crate) fn write_revision(
     path: &std::path::Path,
     bytes: &[u8],
-    baseline: Option<crate::disk_revision::DiskRevision>,
-) -> Result<crate::disk_revision::DiskRevision, String> {
+    baseline: Option<crate::io::disk_revision::DiskRevision>,
+) -> Result<crate::io::disk_revision::DiskRevision, String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         crate::file_access::check_write(&path.to_string_lossy())?;

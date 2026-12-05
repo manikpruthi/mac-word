@@ -15,14 +15,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// temporary file. If the destination's folder refuses the temporary file, a new file
 /// is created directly and removed on failure; an existing file is left untouched.
 pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_checked(path, bytes, crate::disk_revision::DiskRevision::read(path)?).map(|_| ())
+    write_checked(path, bytes, crate::io::disk_revision::DiskRevision::read(path)?).map(|_| ())
 }
 
 pub(super) fn write_checked(
     path: &Path,
     bytes: &[u8],
-    baseline: Option<crate::disk_revision::DiskRevision>,
-) -> io::Result<crate::disk_revision::DiskRevision> {
+    baseline: Option<crate::io::disk_revision::DiskRevision>,
+) -> io::Result<crate::io::disk_revision::DiskRevision> {
     let permissions = match fs::metadata(path) {
         Ok(meta) if meta.is_file() => Some(meta.permissions()),
         Ok(_) => None,
@@ -42,7 +42,7 @@ pub(super) fn write_checked(
         // Synchronize the prepared file before replacing the destination. Directory durability
         // and network-filesystem/power-loss guarantees are outside this operation's contract.
         sync_file(file)?;
-        revision = Some(crate::disk_revision::DiskRevision::from_metadata(&file.metadata()?)?);
+        revision = Some(crate::io::disk_revision::DiskRevision::from_metadata(&file.metadata()?)?);
         #[cfg(unix)]
         {
             let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -52,7 +52,7 @@ pub(super) fn write_checked(
         }
         #[cfg(not(unix))]
         let _: &mut Option<File> = &mut lock;
-        let current = crate::disk_revision::DiskRevision::read(path)?;
+        let current = crate::io::disk_revision::DiskRevision::read(path)?;
         if current != baseline && !(baseline.is_none() && current == revision) {
             return Err(io::Error::other("Document changed during save. Use Save As to keep your edits."));
         }

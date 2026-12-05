@@ -259,12 +259,12 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     // An empty file opens as a new blank document that saves back to it (#1384).
     let revision = if p::str(v, "data").is_none() {
         crate::file_access::check_read(path).map_err(CmdError::Failed)?;
-        crate::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))?
+        crate::io::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))?
     } else {
         None
     };
     let (doc, encrypted) = read_document(s, path, v)?;
-    if revision.is_some() && crate::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))? != revision {
+    if revision.is_some() && crate::io::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))? != revision {
         return Err(CmdError::Failed("Document changed while opening. Please reopen it.".into()));
     }
     match s.used_because() {
@@ -403,6 +403,10 @@ fn encrypt(s: &mut Session, v: &Value) -> CmdResult {
 /// Executes `file.save`: writes the document or text to disk, preserving exact file text for
 /// unedited Markdown files, and updating session path and dirty state.
 fn save(s: &mut Session, v: &Value) -> CmdResult {
+    save_inner(s, v, false)
+}
+
+fn save_inner(s: &mut Session, v: &Value, explicit_save_as: bool) -> CmdResult {
     let path = match p::str(v, "path").map(std::path::PathBuf::from).or_else(|| s.path.clone()) {
         Some(p) => p,
         None => {
@@ -441,10 +445,14 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     // must not leave the document's own save stamps — zoom, modified/created, author, revision —
     // changed, or a later save would persist them for a write that never actually happened.
     crate::file_access::check_write(&path.to_string_lossy()).map_err(CmdError::Failed)?;
-    let baseline = crate::disk_revision::DiskRevision::read(&path).map_err(|e| CmdError::Failed(e.to_string()))?;
+    let baseline = crate::io::disk_revision::DiskRevision::read(&path).map_err(|e| CmdError::Failed(e.to_string()))?;
     let own_file =
         s.path.as_ref().is_some_and(|old| old == &path || crate::io::canonical(old).is_some_and(|p| Some(p) == crate::io::canonical(&path)));
-    if own_file && s.disk_revision.is_some() && s.disk_revision != baseline {
+    if own_file
+        && s.disk_revision.is_some()
+        && s.disk_revision != baseline
+        && !(explicit_save_as && baseline.is_none())
+    {
         return Err(CmdError::Failed("This document changed on disk. Use Save As to keep your edits in a separate file.".into()));
     }
     let plain_copy = s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy());
@@ -515,7 +523,7 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
         s.push_ui_request(json!({"open": "saveAs"}));
         return Ok(json!({"saved": false}));
     }
-    save(s, v)
+    save_inner(s, v, true)
 }
 
 /// How a copy is written: Print Markup from the command's `markup`, else the File › Print

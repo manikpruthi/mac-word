@@ -9,7 +9,6 @@
 pub mod catalog;
 pub mod cmd;
 pub mod custom_dict;
-mod disk_revision;
 pub(crate) mod doc_state;
 pub mod file_access;
 pub(crate) mod ime;

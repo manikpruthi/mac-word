@@ -45,7 +45,7 @@ pub struct DocState {
     pub(super) pending: Option<CharProps>,
     pub(super) pending_at: Option<Pos>,
     pub(super) path: Option<PathBuf>,
-    pub(super) disk_revision: Option<crate::disk_revision::DiskRevision>,
+    pub(super) disk_revision: Option<crate::io::disk_revision::DiskRevision>,
     pub(super) file_name: Option<String>,
     pub(super) dirty: bool,
     pub(super) pending_move: Option<crate::cmd::moves::PendingMove>,
