@@ -260,7 +260,9 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     let revision = if p::str(v, "data").is_none() {
         crate::file_access::check_read(path).map_err(CmdError::Failed)?;
         crate::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))?
-    } else { None };
+    } else {
+        None
+    };
     let (doc, encrypted) = read_document(s, path, v)?;
     if revision.is_some() && crate::disk_revision::DiskRevision::read(path.as_ref()).map_err(|e| CmdError::Failed(e.to_string()))? != revision {
         return Err(CmdError::Failed("Document changed while opening. Please reopen it.".into()));
@@ -420,7 +422,9 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         }
         wordcraft_docx::check_password(pw).map_err(|e| CmdError::Params(e.to_string()))?;
         Some(crate::io::Password::new(pw))
-    } else { None };
+    } else {
+        None
+    };
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let mut opts = export_options(s, v);
     match v.get("format").filter(|f| !f.is_null()) {
@@ -438,13 +442,16 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     // changed, or a later save would persist them for a write that never actually happened.
     crate::file_access::check_write(&path.to_string_lossy()).map_err(CmdError::Failed)?;
     let baseline = crate::disk_revision::DiskRevision::read(&path).map_err(|e| CmdError::Failed(e.to_string()))?;
-    let own_file = s.path.as_ref().is_some_and(|old| old == &path || crate::io::canonical(old).is_some_and(|p| Some(p) == crate::io::canonical(&path)));
+    let own_file =
+        s.path.as_ref().is_some_and(|old| old == &path || crate::io::canonical(old).is_some_and(|p| Some(p) == crate::io::canonical(&path)));
     if own_file && s.disk_revision.is_some() && s.disk_revision != baseline {
         return Err(CmdError::Failed("This document changed on disk. Use Save As to keep your edits in a separate file.".into()));
     }
     let plain_copy = s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy());
     if plain_copy && (own_file || !p::bool(v, "allowUnencryptedCopy").unwrap_or(false)) {
-        return Err(CmdError::Params("This format writes an unencrypted copy. Choose an encrypted format, or confirm a separate copy with allowUnencryptedCopy.".into()));
+        return Err(CmdError::Params(
+            "This format writes an unencrypted copy. Choose an encrypted format, or confirm a separate copy with allowUnencryptedCopy.".into(),
+        ));
     }
     let before_stamp =
         (s.doc.settings.zoom, s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
@@ -477,7 +484,9 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     // copy, except over the document's own file: a note.txt opened and saved is saved (#2376).
     // A Markdown file saved as another one loses nothing its own save wouldn't: it moves there.
     let markdown_to_markdown = super::md_source::is_markdown_file(&path) && s.path.as_deref().is_some_and(super::md_source::is_markdown_file);
-    if !plain_copy && (own_file || markdown_to_markdown || ["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"].contains(&ext.as_str())) {
+    if !plain_copy
+        && (own_file || markdown_to_markdown || ["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"].contains(&ext.as_str()))
+    {
         s.disk_revision = Some(written);
         s.path = Some(path.clone());
         s.dirty = false;

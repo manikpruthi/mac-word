@@ -203,7 +203,8 @@ impl WordApp {
             };
             // An export is a copy, and so is a save in a format that doesn't keep everything (a
             // page image, plain text): the document itself still has unsaved changes.
-            let marked_saved = matches!(id, "file.save" | "file.saveAs") && keeps_everything(&name)
+            let marked_saved = matches!(id, "file.save" | "file.saveAs")
+                && keeps_everything(&name)
                 && (self.session.password.is_none() || wordcraft_engine::io::can_encrypt(&name));
             // The ticket's answer may be a failure: what the save stamped is put back then (`settle_saves`).
             let undo_stamp: Option<Box<dyn FnOnce(&mut wordcraft_engine::Session)>> = matches!(id, "file.save" | "file.saveAs").then(|| {

@@ -31,5 +31,3 @@ def stop(proc):
         except TimeoutExpired:
             proc.kill()
             proc.wait()
-
-

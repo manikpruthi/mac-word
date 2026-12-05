@@ -18,7 +18,11 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_checked(path, bytes, crate::disk_revision::DiskRevision::read(path)?).map(|_| ())
 }
 
-pub(super) fn write_checked(path: &Path, bytes: &[u8], baseline: Option<crate::disk_revision::DiskRevision>) -> io::Result<crate::disk_revision::DiskRevision> {
+pub(super) fn write_checked(
+    path: &Path,
+    bytes: &[u8],
+    baseline: Option<crate::disk_revision::DiskRevision>,
+) -> io::Result<crate::disk_revision::DiskRevision> {
     let permissions = match fs::metadata(path) {
         Ok(meta) if meta.is_file() => Some(meta.permissions()),
         Ok(_) => None,

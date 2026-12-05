@@ -968,12 +968,19 @@ pub fn decode_text(b: &[u8]) -> String {
     wordcraft_formats::txt::decode(b)
 }
 
-pub(crate) fn write_revision(path: &std::path::Path, bytes: &[u8], baseline: Option<crate::disk_revision::DiskRevision>) -> Result<crate::disk_revision::DiskRevision, String> {
+pub(crate) fn write_revision(
+    path: &std::path::Path,
+    bytes: &[u8],
+    baseline: Option<crate::disk_revision::DiskRevision>,
+) -> Result<crate::disk_revision::DiskRevision, String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         crate::file_access::check_write(&path.to_string_lossy())?;
         safe_save::write_checked(path, bytes, baseline).map_err(|e| format!("{}: {e}", path.display()))
     }
     #[cfg(target_arch = "wasm32")]
-    { let _ = (path, bytes, baseline); Err("Files are saved through the browser.".into()) }
+    {
+        let _ = (path, bytes, baseline);
+        Err("Files are saved through the browser.".into())
+    }
 }

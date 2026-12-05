@@ -199,7 +199,9 @@ fn settle_plain_copy(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> S
         && app.session.document_id() == doc
     {
         params["allowUnencryptedCopy"] = json!(true);
-        if let Err(e) = app.execute(&command, params) { app.status(e); }
+        if let Err(e) = app.execute(&command, params) {
+            app.status(e);
+        }
     }
     Settle::Done
 }

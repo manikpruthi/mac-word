@@ -477,6 +477,16 @@ fn opening_protected_file_and_password_save_never_leave_plaintext_copies() {
     save_now(&mut s);
     assert_eq!(records(&root).len(), 1);
     let saved = t.0.join("saved.docx");
+    let retained = records(&root);
+    for bad in [
+        json!({"path":saved,"format":"invalid","password":"synthetic-password"}),
+        json!({"path":t.0.join("missing/fail.docx"),"password":"synthetic-password"}),
+    ] {
+        assert!(s.run("file.saveAs", &bad).is_err());
+        assert!(s.password.is_none());
+        assert!(s.dirty);
+        assert_eq!(records(&root), retained);
+    }
     s.run("file.save", &json!({"path": saved, "password": "synthetic-password"})).unwrap();
     settle(&mut s);
     assert!(fs::read_dir(root).unwrap().next().is_none());
