@@ -442,7 +442,7 @@ fn script_operand<S: AsRef<OsStr>>(raw: &[S]) -> Option<PathBuf> {
 }
 
 /// A failed `--strict` export: a strict refusal becomes [`Failure::Strict`] carrying what stderr
-/// shows (each line of the report as `wordcraft-cli: …`, then its JSON on one line, from
+/// shows (each line of the report as `mac-word-cli: …`, then its JSON on one line, from
 /// `file.strictReport` for `page` of a page image, else the PDF); any other error is an ordinary
 /// failure.
 fn refusal(s: &mut Session, e: wordcraft_engine::CmdError, markup: bool, page: Option<u64>) -> Failure {
@@ -457,11 +457,11 @@ fn refusal(s: &mut Session, e: wordcraft_engine::CmdError, markup: bool, page: O
         Ok(json) => {
             let mut text = String::new();
             for line in report_lines(&json) {
-                text += &format!("wordcraft-cli: {}\n", escape_peer(&line));
+                text += &format!("mac-word-cli: {}\n", escape_peer(&line));
             }
             text + &json_line_safe(&json.to_string())
         }
-        Err(e) => format!("wordcraft-cli: strict: refused, and the report could not be made: {}", escape_text(&e, false)),
+        Err(e) => format!("mac-word-cli: strict: refused, and the report could not be made: {}", escape_text(&e, false)),
     })
 }
 
@@ -486,7 +486,7 @@ fn report_lines(json: &Value) -> Vec<String> {
 fn update_fields(s: &mut Session) -> Result<(), Failure> {
     if let Err(e) = s.run("references.updateFields", &json!({})) {
         if matches!(e, CmdError::Disabled(_)) {
-            eprintln!("wordcraft-cli: warning: {e}");
+            eprintln!("mac-word-cli: warning: {e}");
         } else {
             return Err(engine_error(e));
         }
@@ -909,7 +909,7 @@ fn launcher_profile_flag(args: &[OsString]) -> bool {
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if launcher_profile_flag(&args) {
-        eprintln!("wordcraft-cli: --launch-profile and --profile-root are the desktop app's Nightly bootstrap, not a CLI option");
+        eprintln!("mac-word-cli: --launch-profile and --profile-root are the desktop app's Nightly bootstrap, not a CLI option");
         return ExitCode::from(2);
     }
     // Language packs installed in the suite's font store are used; `proof.installPack` installs

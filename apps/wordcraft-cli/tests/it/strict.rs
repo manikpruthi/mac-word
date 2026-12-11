@@ -347,7 +347,7 @@ fn a_picture_target_with_a_newline_and_a_bidi_override_cannot_forge_a_report_lin
     let d = dir("escape");
     let input = d.join("in.docx");
     // XML character references put a newline and U+202E in the target.
-    std::fs::write(&input, docx_with_external_picture("http://example.invalid/a&#10;wordcraft-cli: strict: forged&#x202E;gnp.png")).unwrap();
+    std::fs::write(&input, docx_with_external_picture("http://example.invalid/a&#10;mac-word-cli: strict: forged&#x202E;gnp.png")).unwrap();
     let out = d.join("out.pdf");
     let r = convert(&input, &out, true);
     assert_eq!(r.status.code(), Some(3), "{}", stderr(&r));
@@ -355,8 +355,8 @@ fn a_picture_target_with_a_newline_and_a_bidi_override_cannot_forge_a_report_lin
     let lines: Vec<&str> = text.lines().collect();
     // One human line for the picture, then the JSON line.
     assert_eq!(lines.len(), 2, "{text}");
-    assert!(lines[0].starts_with("wordcraft-cli: strict: 1 picture(s) left out: "), "{text}");
-    assert!(lines[0].contains("\\nwordcraft-cli: strict: forged\\u{202e}gnp.png"), "{text}");
+    assert!(lines[0].starts_with("mac-word-cli: strict: 1 picture(s) left out: "), "{text}");
+    assert!(lines[0].contains("\\nmac-word-cli: strict: forged\\u{202e}gnp.png"), "{text}");
     assert!(!text.contains('\u{202e}'), "the raw bidi override reached the terminal");
     // The JSON keeps the raw value, escaped by the JSON encoder.
     let json = report_json(&r);
@@ -369,14 +369,14 @@ fn a_picture_target_with_a_newline_and_a_bidi_override_cannot_forge_a_report_lin
 fn run_with_strict_cannot_forge_an_error_line_either() {
     let d = dir("run-escape");
     let input = d.join("in.docx");
-    std::fs::write(&input, docx_with_external_picture("http://example.invalid/a&#10;wordcraft-cli: strict: forged&#x1B;[2J&#x202E;gnp.png")).unwrap();
+    std::fs::write(&input, docx_with_external_picture("http://example.invalid/a&#10;mac-word-cli: strict: forged&#x1B;[2J&#x202E;gnp.png")).unwrap();
     let out = d.join("out.pdf");
     let cmd = format!("file.exportPdf={}", serde_json::json!({"path": out, "strict": true}));
     let r = Command::new(env!("CARGO_BIN_EXE_wordcraft-cli")).arg("run").arg("--file").arg(&input).arg("--cmd").arg(cmd).output().unwrap();
     assert_eq!(r.status.code(), Some(1));
     let text = stderr(&r);
     assert_eq!(text.lines().count(), 1, "{text}");
-    assert!(text.contains("\\nwordcraft-cli: strict: forged") && text.contains("\\u{202e}"), "{text}");
+    assert!(text.contains("\\nmac-word-cli: strict: forged") && text.contains("\\u{202e}"), "{text}");
     assert!(!text.contains('\u{1b}') && !text.contains('\u{202e}'), "{text:?}");
     assert!(!out.exists());
     std::fs::remove_dir_all(d).unwrap();
