@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "Mac-Word.app" as a universal binary (arm64 + x86_64), ad-hoc signed, into
+# Builds "Mac-Word.app" for Apple Silicon (arm64), ad-hoc signed, into
 # $HOME/Library/Caches/MacWordBuild. Usage: ./build.sh [debug|release]  (default: debug)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,37 +28,37 @@ if [ -z "${CRAFT_I18N_DIR:-}" ] && [ -d "../craft-i18n/language-data" ]; then
     export CRAFT_I18N_DIR="$(cd ../craft-i18n && pwd)"
 fi
 
-TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
-if [ "${MACWORD_ARM64_ONLY:-0}" = 1 ]; then
-    TARGETS=(aarch64-apple-darwin)
-fi
-for t in "${TARGETS[@]}"; do
-    rustup target list --installed | grep -qx "$t" || rustup target add "$t"
+TARGET=aarch64-apple-darwin
+rustup target list --installed | grep -qx "$TARGET" || rustup target add "$TARGET"
+
+echo "Compiling $APP_NAME $VERSION for $TARGET ($MODE)…"
+cargo build --locked ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} -p wordcraft -p wordcraft-cli --target "$TARGET"
+
+BIN_DIR="${CARGO_TARGET_DIR:-target}/$TARGET/$PROFILE_DIR"
+for bin in "$BIN_DIR/wordcraft" "$BIN_DIR/wordcraft-cli"; do
+    architectures="$(lipo -archs "$bin")"
+    if [ "$architectures" != arm64 ]; then
+        echo "Expected arm64 for $bin, found $architectures" >&2
+        exit 1
+    fi
+    echo "$bin: $architectures"
 done
 
-# One cargo invocation for both targets: cargo schedules them together.
-echo "Compiling $APP_NAME $VERSION for ${TARGETS[*]} ($MODE)…"
-TARGET_ARGS=()
-for t in "${TARGETS[@]}"; do
-    TARGET_ARGS+=(--target "$t")
-done
-cargo build ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} -p wordcraft -p wordcraft-cli "${TARGET_ARGS[@]}"
-
-TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-APP_BINARIES=()
-CLI_BINARIES=()
-for t in "${TARGETS[@]}"; do
-    APP_BINARIES+=("$TARGET_DIR/$t/$PROFILE_DIR/wordcraft")
-    CLI_BINARIES+=("$TARGET_DIR/$t/$PROFILE_DIR/wordcraft-cli")
-done
-lipo -create "${APP_BINARIES[@]}" -output "$APP/Contents/MacOS/$APP_EXECUTABLE"
-lipo -create "${CLI_BINARIES[@]}" -output "$BUILD_DIR/mac-word-cli"
-lipo -info "$APP/Contents/MacOS/$APP_EXECUTABLE"
+cp "$BIN_DIR/wordcraft" "$APP/Contents/MacOS/$APP_EXECUTABLE"
+cp "$BIN_DIR/wordcraft-cli" "$BUILD_DIR/mac-word-cli"
 
 cp assets/app-icon/mac-word.icns "$APP/Contents/Resources/$APP_EXECUTABLE.icns"
 cp NOTICE ATTRIBUTION.md LICENSE-MIT LICENSE-APACHE "$APP/Contents/Resources/"
+if [ -n "${CRAFT_FONTS_DIR:-}" ]; then
+    for license in "$CRAFT_FONTS_DIR"/fonts/*/OFL.txt; do
+        if [ -f "$license" ]; then
+            family="$(basename "$(dirname "$license")")"
+            cp "$license" "$APP/Contents/Resources/OFL-$family.txt"
+        fi
+    done
+fi
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" -e "s/@BUILD_SHA@/$MACWORD_BUILD_SHA/g" \
     packaging/macos/Info.plist.in >"$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $APP_EXECUTABLE" -c "Set :CFBundleIconFile $APP_EXECUTABLE" "$APP/Contents/Info.plist"
@@ -71,6 +71,7 @@ codesign --force --sign - --options runtime --entitlements packaging/macos/entit
     --requirements "=designated => identifier \"$BUNDLE_ID\"" "$APP"
 codesign --force --sign - "$BUILD_DIR/mac-word-cli"
 codesign --verify --strict "$APP"
+codesign --verify --strict "$BUILD_DIR/mac-word-cli"
 
 touch "$BUILD_DIR/.metadata_never_index"
 echo "Built $APP"

@@ -105,7 +105,7 @@ See [memory.md](memory.md) for measurements and reproduction steps. In short:
 # native, with full language data
 CRAFT_I18N_DIR="$PWD/../craft-i18n" cargo build --release -p wordcraft -p wordcraft-cli
 
-# universal app and DMG
+# arm64 app and DMG
 ./build.sh release
 ./package.sh
 
@@ -114,7 +114,7 @@ CRAFT_I18N_DIR="$PWD/../craft-i18n" cargo xtask ci
 ```
 
 `build.sh` uses `$HOME/Library/Caches/MacWordBuild` by default; `MACWORD_BUILD_DIR` overrides it.
-`package.sh` writes `release/Mac-Word-1.0.0.dmg`.
+`package.sh` writes `release/Mac-Word-1.0.0-macos-arm64.dmg`.
 
 ## Pulling upstream changes
 

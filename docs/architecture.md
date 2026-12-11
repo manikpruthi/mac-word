@@ -63,8 +63,9 @@ crate name links to its source tree.
 - `cargo xtask ci`: fmt, clippy `-D warnings`, tests, asset attribution, layering, wasm build.
 - `cargo xtask parity` regenerates [`parity-checklist.md`](parity-checklist.md); a test keeps the
   catalog percentage above a floor that only rises.
-- GitHub Actions on PRs: packaging lint, and FreeBSD / Windows ARM64 when build files change;
-  release builds on pushes to `release`.
+- Manual GitHub Actions workflow (`Mac-Word arm64 build`): runs `cargo xtask ci` on
+  `ubuntu-24.04` and native checks plus `arm64` DMG packaging on `macos-15` (see
+  [releasing.md](releasing.md)).
 
 ## Revision history
 

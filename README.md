@@ -61,31 +61,35 @@ The honest area-by-area parity picture is kept in [docs/target-app-parity.md](do
 
 ## Requirements
 
-- macOS 11 (Big Sur) or later, Apple silicon or Intel. The packaged app is a universal binary.
-- To build from source: Rust 1.95+ through `rustup`, Xcode Command Line Tools (`lipo`, `codesign`,
-  `iconutil`), and about 12 GB of free disk space for a universal release build.
+- Apple Silicon (`arm64`), macOS 11 (Big Sur) or later.
+- To build from source: Rust (pinned in `rust-toolchain.toml`) through `rustup`, Xcode Command Line
+  Tools (`lipo`, `codesign`, `hdiutil`), and about 8 GB of free disk space for an `arm64` release
+  build.
 - Optional full language data: check out [craft-i18n](https://github.com/storytold/craft-i18n) at the
-  commit in `craft-i18n.rev` into `../craft-i18n`, or set `CRAFT_I18N_DIR` to its absolute path.
-  Without it the app builds with the English interface and English proofing, and only the built-in
-  hyphenation rules.
+  commit in `craft-i18n.rev` into `../craft-i18n`, run `bash packaging/ci-i18n.sh <dir>`, or set
+  `CRAFT_I18N_DIR` to its absolute path. Without it the app builds with the English interface and
+  English proofing, and only the built-in hyphenation rules.
 
 ## Install
 
-### Prebuilt DMG
+### GitHub Actions build
 
-1. Run `./package.sh` (or use `release/Mac-Word-1.0.0.dmg` from a previous run).
-2. Open the DMG and drag **Mac-Word** into **Applications**.
-3. The app is ad-hoc signed. On first launch, right-click it in Applications and choose **Open**.
+In GitHub, open **Actions → Mac-Word arm64 build → Run workflow** on `main`. Open the successful run
+and download `MacWord-<version>-macos-arm64` under **Artifacts** within seven days. Verify the
+`.sha256` checksum, open `Mac-Word-<version>-macos-arm64.dmg`, and drag **Mac-Word** into
+**Applications**. The app is ad-hoc signed and not notarized, so on first launch right-click it in
+Applications and choose **Open**.
+
+The workflow runs `cargo xtask ci` on Linux, then runs native font, file-save and desktop checks and
+builds/packages the `arm64` DMG on macOS. The workflow runs only by manual dispatch.
 
 ### Build from source
 
 ```sh
-./build.sh            # debug build → ~/Library/Caches/MacWordBuild/Mac-Word.app
-./build.sh release    # optimised universal build, same location
-./package.sh          # release build + release/Mac-Word-1.0.0.dmg
+./build.sh            # debug arm64 build → ~/Library/Caches/MacWordBuild/Mac-Word.app
+./build.sh release    # optimised arm64 build, same location
+./package.sh          # release build + release/Mac-Word-1.0.0-macos-arm64.dmg
 ```
-
-For an Apple-silicon-only package, run `MACWORD_ARM64_ONLY=1 ./package.sh`. The DMG filename ends in `-arm64.dmg`.
 
 The command-line tool is written next to the app as `~/Library/Caches/MacWordBuild/mac-word-cli`.
 
@@ -95,13 +99,15 @@ For development the Cargo workspace runs directly:
 CRAFT_I18N_DIR="$PWD/../craft-i18n" cargo run --release -p wordcraft -- --sample
 ```
 
-There is no hosted CI. Run the checks (fmt, clippy, tests, layering) locally before committing:
+Run the workspace checks locally before committing (see [docs/releasing.md](docs/releasing.md) for
+pinned font and language-data setup):
 
 ```sh
 cargo xtask ci
 ```
 
-Releases are built by hand with `./package.sh`; see [docs/releasing.md](docs/releasing.md).
+Use an Apple Silicon Mac for interactive UI smoke testing and local DMG installation; see
+[docs/releasing.md](docs/releasing.md).
 
 ## Permissions
 
@@ -194,7 +200,7 @@ the macOS allocator to release unused memory sooner.
 - **Memory.** Tiled page rendering, an idle caret, two window drawables, integrated GPU on dual-GPU
   Macs, a 64 MB decoded-picture cache, undo depth 100, a 10,000-glyph cache, four render workers and
   a cached font catalog.
-- **Build.** Universal `build.sh` / `package.sh`, fat LTO with one codegen unit and stripped
+- **Build.** Apple Silicon (`arm64`) default in `build.sh` / `package.sh`, fat LTO with one codegen unit and stripped
   symbols; extended attributes are cleared before signing. Tests that need the full language data
   skip cleanly without it.
 
@@ -205,7 +211,7 @@ Measured memory and start-up numbers, the methodology and the exact cache limits
 ## Project layout
 
 ```
-build.sh / package.sh        universal app + DMG
+build.sh / package.sh        arm64 app + DMG
 assets/app-icon/             original Mac-Word icon (generator in packaging/icons/)
 apps/wordcraft/              desktop app (binary is shipped as Mac-Word)
 apps/wordcraft-cli/          command-line tool (shipped as mac-word-cli)
@@ -236,8 +242,6 @@ Known limitations of this build:
 - Over the control channel or MCP, `view.sideBySide` with a single window answers `value: true`;
   the app then reports that a second window is needed and turns the mode off.
 - Ad-hoc signed, not notarized: the first launch needs right-click › Open.
-- `cargo test -p wordcraft-fonts` fails `a_thai_run_with_latin_falls_back_to_one_face` on macOS
-  27.2, whose Thonburi has no OpenType layout tables; upstream WordCraft fails it the same way.
 
 ## Fork and upstream
 

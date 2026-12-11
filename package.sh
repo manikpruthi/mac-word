@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs ./build.sh release and puts "Mac-Word.app" on a versioned DMG in release/.
+# Runs ./build.sh release and puts the arm64 "Mac-Word.app" on a versioned DMG in release/.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -8,11 +8,7 @@ APP_NAME="Mac-Word"
 BUILD_DIR="${MACWORD_BUILD_DIR:-$HOME/Library/Caches/MacWordBuild}"
 RELEASE_DIR="release"
 APP="$BUILD_DIR/$APP_NAME.app"
-ARCH_SUFFIX=""
-if [ "${MACWORD_ARM64_ONLY:-0}" = 1 ]; then
-    ARCH_SUFFIX="-arm64"
-fi
-DMG="$RELEASE_DIR/Mac-Word-$VERSION$ARCH_SUFFIX.dmg"
+DMG="$RELEASE_DIR/Mac-Word-$VERSION-macos-arm64.dmg"
 
 ./build.sh release
 
@@ -24,8 +20,8 @@ mkdir "$STAGE/payload"
 ditto "$APP" "$STAGE/payload/$APP_NAME.app"
 ln -s /Applications "$STAGE/payload/Applications"
 
-diskutil image create from --format UDZO --volumeName "$APP_NAME" \
-    "$STAGE/payload" "$STAGE/Mac-Word.dmg" >/dev/null
+hdiutil create -srcfolder "$STAGE/payload" -format UDZO -volname "$APP_NAME" \
+    "$STAGE/Mac-Word.dmg" >/dev/null
 mv -f "$STAGE/Mac-Word.dmg" "$DMG"
 
 touch "$RELEASE_DIR/.metadata_never_index"

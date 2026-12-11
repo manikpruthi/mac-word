@@ -4,7 +4,7 @@
 #   $DIST/mac-word-<version>-macos-<arch>.dmg          Mac-Word.app on a drag-to-Applications DMG
 #   $DIST/mac-word-cli-<version>-macos-<arch>.zip      the headless CLI
 #
-# Usage: packaging/macos/package.sh [--arch universal|aarch64|x86_64] [--skip-build]
+# Usage: packaging/macos/package.sh [--arch aarch64|universal|x86_64] [--skip-build]
 #
 # Signing (env):
 #   MACOS_SIGN_IDENTITY   codesign identity (name or SHA-1). Default "-" = ad-hoc (local testing;
@@ -17,7 +17,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/macos"
 
-ARCH=universal
+ARCH=aarch64
 SKIP_BUILD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
