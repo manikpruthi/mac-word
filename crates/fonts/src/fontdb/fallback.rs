@@ -180,6 +180,13 @@ impl FontDb {
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let (mut base, mut checked) = self.loaded_covering(chars, exclude);
         #[cfg(not(target_arch = "wasm32"))]
+        if let Some(c) = chars.iter().copied().find(|c| crate::needs_layout_tables(*c))
+            && base.as_ref().is_none_or(|f| !f.has_layout_tables())
+            && self.system_shaping_fallback(c, chars, exclude)
+        {
+            (base, checked) = self.loaded_covering(chars, exclude);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if base.is_none() {
             // A character no loaded face covers: load a system font for it, then retry (the run's
             // other characters may already be covered by loaded faces).
@@ -281,13 +288,51 @@ impl FontDb {
         false
     }
 
+    /// When a complex-script run has no loaded OpenType covering face yet (for example, an
+    /// AAT-only face like macOS Thonburi loaded first, or an embedded script face lacks Latin),
+    /// try the preferred `script_fallbacks(c)` families that map the whole run before settling for
+    /// an unshaped face or scanning arbitrary system files.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn system_shaping_fallback(&self, c: char, chars: &[char], exclude: u32) -> bool {
+        if !self.sys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).enabled || chars.iter().any(|ch| ch.is_control()) {
+            return false;
+        }
+        let _searching = self.searching.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let has_shaping_cover =
+            |db: &FontDb| db.read_faces().iter().any(|f| f.id != exclude && f.has_layout_tables() && chars.iter().all(|ch| f.covers(*ch)));
+        if has_shaping_cover(self) {
+            return true;
+        }
+        let cataloged: Vec<String> = self.read_catalog().iter().map(|e| e.family.clone()).collect();
+        for fam in crate::script_fallbacks(c) {
+            if self.is_loaded(fam) || !cataloged.iter().any(|f| f.eq_ignore_ascii_case(fam)) {
+                continue;
+            }
+            if !self.family_maps_all(fam, chars) {
+                continue;
+            }
+            let _ = self.sys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tried.insert(fam);
+            self.load_cataloged(fam);
+            if has_shaping_cover(self) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Does a file of the installed `family` map `c`? Answered by the coverage index, which reads
     /// a file's character maps the first time it is asked about it.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn family_maps(&self, family: &str, c: char) -> bool {
+        self.family_maps_all(family, &[c])
+    }
+
+    /// Does a file of the installed `family` map every char of `chars`?
+    #[cfg(not(target_arch = "wasm32"))]
+    fn family_maps_all(&self, family: &str, chars: &[char]) -> bool {
         let paths = self.family_paths(family);
         let mut index = self.coverage_index();
-        paths.iter().any(|p| index.file_holds(p, u32::from(c)))
+        paths.iter().any(|p| chars.iter().all(|c| index.file_holds(p, u32::from(*c))))
     }
 
     /// The coverage index, its file list brought up to date with the catalog.

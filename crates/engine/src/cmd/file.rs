@@ -448,11 +448,7 @@ fn save_inner(s: &mut Session, v: &Value, explicit_save_as: bool) -> CmdResult {
     let baseline = crate::io::disk_revision::DiskRevision::read(&path).map_err(|e| CmdError::Failed(e.to_string()))?;
     let own_file =
         s.path.as_ref().is_some_and(|old| old == &path || crate::io::canonical(old).is_some_and(|p| Some(p) == crate::io::canonical(&path)));
-    if own_file
-        && s.disk_revision.is_some()
-        && s.disk_revision != baseline
-        && !(explicit_save_as && baseline.is_none())
-    {
+    if own_file && s.disk_revision.is_some() && s.disk_revision != baseline && !(explicit_save_as && baseline.is_none()) {
         return Err(CmdError::Failed("This document changed on disk. Use Save As to keep your edits in a separate file.".into()));
     }
     let plain_copy = s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy());

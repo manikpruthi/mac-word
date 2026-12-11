@@ -893,3 +893,72 @@ fn catalog_postscript_names() {
     assert!(!has(&db.families(), "SysfontSans-Bold"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// [`renamed_to`] of `SourceSans3-Regular.ttf` with `U+1D25` remapped to `U+0E19` (`น`) while
+/// keeping Latin coverage, and optionally hiding `GSUB` (like Apple AAT-only `Thonburi`).
+fn thai_latin_font(family: &str, strip_gsub: bool) -> Vec<u8> {
+    let mut data = renamed_to("SourceSans3-Regular.ttf", family);
+    // Patch format 12 group (0x1D25..=0x1D25 -> 0x0E19..=0x0E19, still sorted after 0x04F7).
+    let from12 = [0x0000_1D25_u32.to_be_bytes(), 0x0000_1D25_u32.to_be_bytes()].concat();
+    let to12 = [0x0000_0E19_u32.to_be_bytes(), 0x0000_0E19_u32.to_be_bytes()].concat();
+    let mut patched12 = 0;
+    while let Some(at) = data.windows(from12.len()).position(|w| w == from12) {
+        data[at..at + to12.len()].copy_from_slice(&to12);
+        patched12 += 1;
+    }
+    assert!(patched12 > 0);
+    // Patch format 4 subtables (`start=0x1D25`, `end=0x1D25`, `delta=-6791` -> `0x0E19`, `-2939`).
+    let tables = u16::from_be_bytes([data[4], data[5]]) as usize;
+    let cmap_off = (0..tables)
+        .map(|r| 12 + r * 16)
+        .find(|&at| &data[at..at + 4] == b"cmap")
+        .map(|at| u32::from_be_bytes(data[at + 8..at + 12].try_into().unwrap()) as usize)
+        .unwrap();
+    let nt = u16::from_be_bytes([data[cmap_off + 2], data[cmap_off + 3]]) as usize;
+    let mut patched4 = 0;
+    for i in 0..nt {
+        let sub = cmap_off + u32::from_be_bytes(data[cmap_off + 4 + i * 8 + 4..cmap_off + 4 + i * 8 + 8].try_into().unwrap()) as usize;
+        if u16::from_be_bytes([data[sub], data[sub + 1]]) != 4 {
+            continue;
+        }
+        let sc = u16::from_be_bytes([data[sub + 6], data[sub + 7]]) as usize / 2;
+        for idx in 0..sc {
+            let end_at = sub + 14 + idx * 2;
+            let start_at = sub + 16 + 2 * sc + idx * 2;
+            let delta_at = sub + 16 + 4 * sc + idx * 2;
+            if u16::from_be_bytes([data[start_at], data[start_at + 1]]) == 0x1D25 && u16::from_be_bytes([data[end_at], data[end_at + 1]]) == 0x1D25 {
+                data[start_at..start_at + 2].copy_from_slice(&0x0E19_u16.to_be_bytes());
+                data[end_at..end_at + 2].copy_from_slice(&0x0E19_u16.to_be_bytes());
+                data[delta_at..delta_at + 2].copy_from_slice(&(-2939_i16).to_be_bytes());
+                patched4 += 1;
+            }
+        }
+    }
+    assert!(patched4 > 0);
+    if strip_gsub {
+        let gsub = (0..tables).map(|r| 12 + r * 16).find(|&at| &data[at..at + 4] == b"GSUB").unwrap();
+        data[gsub..gsub + 4].copy_from_slice(b"Xgsu");
+    }
+    data
+}
+
+#[test]
+fn a_loaded_non_opentype_thai_face_does_not_hide_an_installed_opentype_fallback() {
+    let dir = font_dir("thai-shaping-fallback");
+    std::fs::remove_file(dir.join("Sysfont-Regular.ttf")).unwrap();
+    std::fs::remove_file(dir.join("Sub/Sysfont-Bold.TTF")).unwrap();
+    // Simulate an AAT-only face (`FAMILY`, no GSUB) loaded before a run fallback, alongside an
+    // uninstalled preferred Thai fallback (`Leelawadee UI`, with GSUB) in the catalog.
+    std::fs::write(dir.join("NoGsub.ttf"), thai_latin_font(FAMILY, true)).unwrap();
+    std::fs::write(dir.join("Preferred.ttf"), thai_latin_font("Leelawadee UI", false)).unwrap();
+    let db = FontDb::with_font_dirs(vec![dir.clone()]);
+    let latin = db.face(FALLBACK_FAMILY, "Regular");
+    let loaded_no_gsub = db.face(FAMILY, "Regular");
+    assert!(!loaded_no_gsub.has_layout_tables());
+    assert!(loaded_no_gsub.covers('\u{0E19}') && loaded_no_gsub.covers('A'));
+
+    let chosen = db.fallback_for_run(&['A', '\u{0E19}'], latin.id(), false, false).expect("preferred OpenType face covers the run");
+    assert_eq!(chosen.family, "Leelawadee UI");
+    assert!(chosen.has_layout_tables());
+    std::fs::remove_dir_all(dir).unwrap();
+}
