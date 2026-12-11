@@ -12,7 +12,11 @@ runs native `wordcraft-fonts`, `wordcraft-engine` safe-save, and `wordcraft` des
 `./package.sh` to build and package the Apple Silicon (`arm64`) release DMG, verifies single-architecture
 `arm64` Mach-O binaries, ad-hoc code signatures, `hdiutil verify`, and `--version`, and uploads
 `MacWord-<version>-macos-arm64` (containing `Mac-Word-<version>-macos-arm64.dmg` and its `.sha256`
-checksum) with 7-day retention. Both jobs use the pinned Rust toolchain (`rust-toolchain.toml`),
+checksum) with 7-day retention. To fit within the hosted `macos-15` runner's 7 GiB RAM and job
+timeout without dropping tests or caching the Rust `target/` directory, CI sets thin LTO and 16
+codegen units for its release/bench profile (`CARGO_PROFILE_RELEASE_LTO=thin`,
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`); local `./package.sh` builds keep `Cargo.toml`'s
+`lto = "fat"` release settings. Both jobs use the pinned Rust toolchain (`rust-toolchain.toml`),
 `packaging/ci-fonts.sh`, and `packaging/ci-i18n.sh`. No signing or notarization secrets are used, and
 no GitHub Release is published automatically.
 

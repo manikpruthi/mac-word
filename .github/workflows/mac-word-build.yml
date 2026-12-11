@@ -56,6 +56,10 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
       MACOSX_DEPLOYMENT_TARGET: '11.0'
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_BENCH_LTO: thin
+      CARGO_PROFILE_BENCH_CODEGEN_UNITS: '16'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -74,14 +78,11 @@ jobs:
           echo "CRAFT_I18N_DIR=$RUNNER_TEMP/craft-i18n" >> "$GITHUB_ENV"
           echo "MACWORD_BUILD_DIR=$RUNNER_TEMP/mac-word-build" >> "$GITHUB_ENV"
       - name: Run native font, file-save and desktop tests
-        env:
-          CARGO_PROFILE_DEV_DEBUG: '0'
-          CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          cargo test --locked --target aarch64-apple-darwin -p wordcraft-fonts
-          cargo test --locked --target aarch64-apple-darwin -p wordcraft-engine --lib io::safe_save
-          cargo test --locked --target aarch64-apple-darwin -p wordcraft --bins --tests
-          rm -rf target/aarch64-apple-darwin/debug
+          cargo test --locked --release --target aarch64-apple-darwin -p wordcraft-fonts
+          cargo test --locked --release --target aarch64-apple-darwin -p wordcraft-engine --lib io::safe_save
+          cargo test --locked --release --target aarch64-apple-darwin -p wordcraft --bins --tests
+          df -h .
       - name: Build, package and verify the release DMG
         id: package
         run: |
