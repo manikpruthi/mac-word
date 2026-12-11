@@ -952,6 +952,9 @@ fn a_loaded_non_opentype_thai_face_does_not_hide_an_installed_opentype_fallback(
     std::fs::write(dir.join("NoGsub.ttf"), thai_latin_font(FAMILY, true)).unwrap();
     std::fs::write(dir.join("Preferred.ttf"), thai_latin_font("Leelawadee UI", false)).unwrap();
     let db = FontDb::with_font_dirs(vec![dir.clone()]);
+    // Optional craft-fonts inputs can embed Noto Sans Thai with GSUB; isolate the bundled Latin
+    // faces so this fixture tests the loaded-AAT vs cataloged-OpenType fallback path.
+    db.faces.write().unwrap().retain(|face| BUNDLED.iter().any(|bytes| std::ptr::eq(face.data(), *bytes)));
     let latin = db.face(FALLBACK_FAMILY, "Regular");
     let loaded_no_gsub = db.face(FAMILY, "Regular");
     assert!(!loaded_no_gsub.has_layout_tables());
