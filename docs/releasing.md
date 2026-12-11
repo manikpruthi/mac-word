@@ -7,7 +7,7 @@ in GitHub Actions, select **Run workflow** on `main`, and open the resulting run
 is `gh workflow run mac-word-build.yml --ref main` with repository Actions write access.
 
 The workflow runs `cargo xtask ci` on `ubuntu-24.04` (formatting, Clippy, workspace tests,
-i18n/language checks, asset attribution, crate layering, and wasm check). After it passes, `macos-15`
+i18n/language checks, asset attribution, crate layering, and wasm check). In parallel, `macos-15`
 runs native `wordcraft-fonts`, `wordcraft-engine` safe-save, and `wordcraft` desktop tests, runs
 `./package.sh` to build and package the Apple Silicon (`arm64`) release DMG, verifies single-architecture
 `arm64` Mach-O binaries, ad-hoc code signatures, `hdiutil verify`, and `--version`, and uploads

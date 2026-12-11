@@ -32,7 +32,8 @@ TARGET=aarch64-apple-darwin
 rustup target list --installed | grep -qx "$TARGET" || rustup target add "$TARGET"
 
 echo "Compiling $APP_NAME $VERSION for $TARGET ($MODE)…"
-cargo build --locked ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} -p wordcraft -p wordcraft-cli --target "$TARGET"
+cargo build --locked ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} -p wordcraft --target "$TARGET"
+cargo build --locked ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} -p wordcraft-cli --target "$TARGET"
 
 BIN_DIR="${CARGO_TARGET_DIR:-target}/$TARGET/$PROFILE_DIR"
 for bin in "$BIN_DIR/wordcraft" "$BIN_DIR/wordcraft-cli"; do
