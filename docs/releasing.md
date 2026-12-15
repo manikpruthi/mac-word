@@ -1,5 +1,9 @@
 # Releasing Mac-Word
 
+**GitHub Actions only.** Run compilation, build-producing checks and tests, and packaging through the manually dispatched [Mac-Word arm64 build](https://github.com/manikpruthi/mac-word/actions/workflows/mac-word-build.yml) workflow. Releases target Apple Silicon only.
+
+Do not run Cargo builds, tests, checks, Clippy, or `cargo xtask ci`, `./build.sh`, or `./package.sh` on the Mini or MacBook. Do not fall back to a local build if CI is unavailable or fails. Ask before making any local-build exception. Local smoke testing means installing and opening the downloaded CI artifact, not compiling it.
+
 ## Manual GitHub Actions build
 
 Open [Mac-Word arm64 build](https://github.com/manikpruthi/mac-word/actions/workflows/mac-word-build.yml)
@@ -15,8 +19,7 @@ runs native `wordcraft-fonts`, `wordcraft-engine` safe-save, and `wordcraft` des
 checksum) with 7-day retention. To fit within the hosted `macos-15` runner's 7 GiB RAM and job
 timeout without dropping tests or caching the Rust `target/` directory, CI sets thin LTO and 16
 codegen units for its release/bench profile (`CARGO_PROFILE_RELEASE_LTO=thin`,
-`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`); local `./package.sh` builds keep `Cargo.toml`'s
-`lto = "fat"` release settings. Both jobs use the pinned Rust toolchain (`rust-toolchain.toml`),
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`). Both jobs use the pinned Rust toolchain (`rust-toolchain.toml`),
 `packaging/ci-fonts.sh`, and `packaging/ci-i18n.sh`. No signing or notarization secrets are used, and
 no GitHub Release is published automatically.
 
@@ -24,37 +27,6 @@ Download `MacWord-<version>-macos-arm64` from **Artifacts** on the successful ru
 `.sha256` checksum, open the DMG, and drag **Mac-Word** to **Applications**. Because the app is
 ad-hoc signed and not notarized, first launch requires right-click › **Open** (or Gatekeeper approval).
 
-## Local validation and DMG
+## Verify the downloaded app
 
-For the workspace checks, install Rust via `rustup` and use the pinned toolchain, fonts, and
-language data:
-
-```sh
-rustup component add rustfmt clippy
-rustup target add wasm32-unknown-unknown
-export CRAFT_FONTS_DIR="$(mktemp -d)"
-export CRAFT_I18N_DIR="$(mktemp -d)"
-bash packaging/ci-fonts.sh "$CRAFT_FONTS_DIR"
-bash packaging/ci-i18n.sh "$CRAFT_I18N_DIR"
-export CRAFT_FONTS_REQUIRED=1
-export CRAFT_I18N_REQUIRED=1
-cargo xtask ci
-```
-
-Note: on macOS, `LastResort.otf` maps Plane 4, so the `strict_export` and `wordcraft-cli` strict
-tests that probe uncovered Plane 4 characters skip only when `CRAFT_FONTS_DIR` is unset and pass on
-Linux (`ubuntu-24.04`).
-
-For a local Apple Silicon release build on a Mac with Xcode Command Line Tools:
-
-1. Bump the version if needed: `cargo xtask version set <version>` (the single source of truth is
-   `[workspace.package] version` in `Cargo.toml`).
-2. Run `./package.sh`. It runs `./build.sh release` (Apple Silicon `arm64`, ad-hoc signed) and writes
-   `release/Mac-Word-<version>-macos-arm64.dmg` with an `Applications` link.
-3. Open the DMG, install **Mac-Word**, and smoke-test interactively on a real Mac (window launch,
-   Metal rendering, opening/saving `.docx`, **Insert › Screenshot** permission prompt, and Menu/Finder
-   Open With).
-4. Publishing a GitHub Release is a separate manual action after local verification.
-
-The scripts under `packaging/` for Windows, Linux and FreeBSD are inherited from upstream WordCraft
-and are not part of Mac-Word releases.
+Install and open the CI artifact on Apple Silicon for any manual UI checks. A failed run must be fixed and rerun on GitHub; it does not authorize a local build. Publishing a GitHub Release is a separate manual action.

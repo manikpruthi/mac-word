@@ -72,42 +72,11 @@ The honest area-by-area parity picture is kept in [docs/target-app-parity.md](do
 
 ## Install
 
-### GitHub Actions build
+**GitHub Actions only.** Run compilation, build-producing checks and tests, and packaging through the manually dispatched [Mac-Word arm64 build](https://github.com/manikpruthi/mac-word/actions/workflows/mac-word-build.yml) workflow. Releases target Apple Silicon only.
 
-In GitHub, open **Actions → Mac-Word arm64 build → Run workflow** on `main`. Open the successful run
-and download `MacWord-<version>-macos-arm64` under **Artifacts** within seven days. Verify the
-`.sha256` checksum, open `Mac-Word-<version>-macos-arm64.dmg`, and drag **Mac-Word** into
-**Applications**. The app is ad-hoc signed and not notarized, so on first launch right-click it in
-Applications and choose **Open**.
+Do not run Cargo builds, tests, checks, Clippy, or `cargo xtask ci`, `./build.sh`, or `./package.sh` on the Mini or MacBook. Do not fall back to a local build if CI is unavailable or fails. Ask before making any local-build exception. Local smoke testing means installing and opening the downloaded CI artifact, not compiling it.
 
-The workflow runs `cargo xtask ci` on Linux, then runs native font, file-save and desktop checks and
-builds/packages the `arm64` DMG on macOS. The workflow runs only by manual dispatch.
-
-### Build from source
-
-```sh
-./build.sh            # debug arm64 build → ~/Library/Caches/MacWordBuild/Mac-Word.app
-./build.sh release    # optimised arm64 build, same location
-./package.sh          # release build + release/Mac-Word-1.0.0-macos-arm64.dmg
-```
-
-The command-line tool is written next to the app as `~/Library/Caches/MacWordBuild/mac-word-cli`.
-
-For development the Cargo workspace runs directly:
-
-```sh
-CRAFT_I18N_DIR="$PWD/../craft-i18n" cargo run --release -p wordcraft -- --sample
-```
-
-Run the workspace checks locally before committing (see [docs/releasing.md](docs/releasing.md) for
-pinned font and language-data setup):
-
-```sh
-cargo xtask ci
-```
-
-Use an Apple Silicon Mac for interactive UI smoke testing and local DMG installation; see
-[docs/releasing.md](docs/releasing.md).
+On GitHub, open **Actions → Mac-Word arm64 build → Run workflow** for the intended ref. Open the successful run and download `MacWord-<version>-macos-arm64` under **Artifacts** within seven days. Verify the DMG against its included SHA-256 checksum before installing. The app is ad-hoc signed and not notarized. See [the build and release guide](docs/releasing.md) for validation and installation.
 
 ## Permissions
 
