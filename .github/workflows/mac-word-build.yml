@@ -1,6 +1,12 @@
 name: Mac-Word arm64 build
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      self_sign:
+        description: Include a self-signed installer (owner on main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,6 +59,8 @@ jobs:
     name: Native checks and release DMG (macOS arm64)
     runs-on: macos-15
     timeout-minutes: 120
+    outputs:
+      artifact: ${{ steps.package.outputs.name }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
       MACOSX_DEPLOYMENT_TARGET: '11.0'
@@ -108,6 +116,74 @@ jobs:
           df -h .
           vm_stat
       - name: Upload DMG artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+
+  personal-sign:
+    name: Sign personal DMG (macOS arm64)
+    needs: [portable-checks, macos-arm64]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main' && github.repository == 'manikpruthi/mac-word' && github.actor == 'manikpruthi' && github.triggering_actor == 'manikpruthi' && inputs.self_sign }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    environment: local-signing
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Download exact build artifact from this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.macos-arm64.outputs.artifact }}
+          path: ${{ runner.temp }}/unsigned
+      - name: Prepare the existing app without signing secrets
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          mkdir -p "$RUNNER_TEMP/personal-stage"
+          shopt -s nullglob
+          images=("$RUNNER_TEMP"/unsigned/*.dmg)
+          [[ "${#images[@]}" -eq 1 ]]
+          (cd "$RUNNER_TEMP/unsigned"; shasum -a 256 -c "$(basename "${images[0]}").sha256")
+          mount="$RUNNER_TEMP/unsigned-mount"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "${images[0]}" >/dev/null
+          trap 'hdiutil detach "$mount" >/dev/null' EXIT
+          ditto "$mount/Mac-Word.app" "$RUNNER_TEMP/personal-stage/Mac-Word.app"
+          codesign --verify --strict --deep "$RUNNER_TEMP/personal-stage/Mac-Word.app"
+      - name: Sign, package, and verify personal DMG
+        shell: bash
+        id: package
+        env:
+          MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+          MAC_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
+          PERSONAL_MAC_SIGN_CERT_SHA1: B5A7080245F1506326A1C2E6323612DA91B01575
+        run: |
+          app="$RUNNER_TEMP/personal-stage/Mac-Word.app"
+          version=$(/usr/libexec/PlistBuddy -c 'Print :MacWordVersion' "$app/Contents/Info.plist")
+          [[ "$version" =~ ^[0-9a-zA-Z._+-]+$ ]]
+          [[ "$PERSONAL_MAC_SIGN_CERT_SHA1" =~ ^[0-9A-Fa-f]{40}$ ]]
+          name="MacWord-$version-macos-arm64-personal-signed"
+          output="$RUNNER_TEMP/personal-output"
+          mkdir -p "$output" "$RUNNER_TEMP/personal-mount"
+          ln -s /Applications "$RUNNER_TEMP/personal-stage/Applications"
+          bash packaging/macos/sign-personal-macos-app.sh "$app" 'com.manikpruthi.mac-word' "$output/$name.dmg" 'Mac-Word'
+          unset MAC_SIGN_P12 MAC_SIGN_PASSWORD
+          hdiutil verify "$output/$name.dmg"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$RUNNER_TEMP/personal-mount" "$output/$name.dmg" >/dev/null
+          trap 'hdiutil detach "$RUNNER_TEMP/personal-mount" >/dev/null' EXIT
+          requirement="identifier \"com.manikpruthi.mac-word\" and certificate leaf = H\"$PERSONAL_MAC_SIGN_CERT_SHA1\""
+          codesign --verify --strict --deep -R "=$requirement" "$RUNNER_TEMP/personal-mount/Mac-Word.app"
+          codesign -d -r- "$RUNNER_TEMP/personal-mount/Mac-Word.app"
+          (cd "$output" && shasum -a 256 "$name.dmg" > "$name.dmg.sha256")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "path=$output" >> "$GITHUB_OUTPUT"
+      - name: Upload verified personal DMG
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.package.outputs.name }}
