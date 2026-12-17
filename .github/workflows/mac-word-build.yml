@@ -58,7 +58,7 @@ jobs:
   macos-arm64:
     name: Native checks and release DMG (macOS arm64)
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 180
     outputs:
       artifact: ${{ steps.package.outputs.name }}
     env:
