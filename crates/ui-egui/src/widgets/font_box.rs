@@ -1,6 +1,6 @@
 //! The font box: Word's plain font picker over the app's catalog and its one recent-fonts list.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use craft::font_manager::Catalog;
 use craft::font_manager::picker::{FontPicker, FontPickerKind, FontPickerOutput, FontPickerSettings, MissingAdvice};
@@ -41,10 +41,21 @@ impl CatalogRef {
 
 /// The action rows after the font families, in the order `FontPickerOutput::action` indexes them:
 /// Add Font…, and in the browser Load System Installed Fonts….
-fn actions() -> Vec<Label> {
+fn actions() -> Arc<Vec<Label>> {
+    static CACHE: OnceLock<Mutex<Option<(&'static str, Arc<Vec<Label>>)>>> = OnceLock::new();
+    let lang = crate::i18n::current().code();
+    let cell = CACHE.get_or_init(|| Mutex::new(None));
+    let mut guard = cell.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((cached_lang, rows)) = guard.as_ref()
+        && *cached_lang == lang
+    {
+        return Arc::clone(rows);
+    }
     let add = Label::from(tl!("Add Font…").to_string());
     let load = cfg!(target_arch = "wasm32").then(|| Label::from(tl!("Load System Installed Fonts…").to_string()));
-    std::iter::once(add).chain(load).collect()
+    let rows = Arc::new(std::iter::once(add).chain(load).collect());
+    *guard = Some((lang, Arc::clone(&rows)));
+    rows
 }
 
 /// The command an action row runs.
@@ -75,12 +86,35 @@ pub fn font_picker<'a>(
     }
 }
 
+/// The font name a pick of `family`'s `style` row writes into a run, as Word names a face: the
+/// face's own legacy family name (name ID 1: "Inter Medium" in the family "Inter"), else the
+/// family plus the style's words other than Regular, Bold and Italic ("Avenir" + "Light" →
+/// "Avenir Light"). Bold and italic stay styles within the family, so "Bold" names the family.
+pub(crate) fn picked_face_name(catalog: &Catalog, family: &str, style: &str) -> String {
+    let faces = catalog.styles(family);
+    match faces.iter().find(|f| f.style.eq_ignore_ascii_case(style)) {
+        Some(face) => face.legacy_family.clone().unwrap_or_else(|| wordcraft_fonts::legacy_family(&face.family, &face.style)),
+        None => wordcraft_fonts::legacy_family(family, style),
+    }
+}
+
+/// A pick from an expanded family's style rows commits the family alone: name the picked face
+/// instead ([`picked_face_name`]), in `family` and in the output's pick, so Light sets the light
+/// face rather than the family's regular one (#8340).
+pub(crate) fn name_picked_face(out: &mut FontPickerOutput, family: &mut String, catalog: &Catalog) {
+    let (Some(picked), Some(style)) = (out.picked.as_deref(), out.picked_style.as_deref()) else { return };
+    let name = picked_face_name(catalog, picked, style);
+    family.clone_from(&name);
+    out.picked = Some(name);
+}
+
 /// The ribbon's and mini toolbar's font box over `family`. Add Font… and Load System Installed
 /// Fonts… run their commands here; the output carries the pick and its hover preview.
-pub fn font_box(ui: &mut Ui, app: &mut WordApp, label: impl Into<Label>, family: &mut String) -> FontPickerOutput {
-    let warning = app.font_box_warning(family);
+pub fn font_box(ui: &mut Ui, app: &mut WordApp, label: impl Into<Label>, family: Bind<'_, String>) -> FontPickerOutput {
+    let warning = family.value().and_then(|family| app.font_box_warning(family));
     let rows = actions();
-    let catalog = Catalog::global();
+    let installed = app.font_catalog();
+    let catalog = Arc::clone(&installed);
     #[cfg(target_os = "macos")]
     let catalog = {
         // The document font database already resolves the displayed family and warning.
@@ -89,18 +123,19 @@ pub fn font_box(ui: &mut Ui, app: &mut WordApp, label: impl Into<Label>, family:
         if catalog.is_ready() {
             catalog
         } else {
-            EMPTY.get_or_init(|| {
+            Arc::clone(EMPTY.get_or_init(|| {
                 let empty = Arc::new(Catalog::of_files(Vec::new()));
                 empty.rescan();
                 empty
-            })
+            }))
         }
     };
     // PLAN: assumed `UiState::font_picker: FontPickerSettings`, replacing `recent_fonts` (app-hub).
-    let out = font_picker(label, Bind::bound(family), catalog, Bind::bound(&mut app.ui.font_picker), &rows, warning.as_deref()).show(ui);
+    let mut out = font_picker(label, family, &catalog, Bind::bound(&mut app.ui.font_picker), &rows, warning.as_deref()).show(ui);
+    // The family binding may be a given value, which cannot be written; the pick carries the named face.
+    name_picked_face(&mut out, &mut String::new(), &catalog);
     #[cfg(target_os = "macos")]
-    if !Catalog::global().is_ready() {
-        let installed = Catalog::global();
+    if !installed.is_ready() {
         let response = &out.edit.response;
         let interacted = out.edit.hover.over || response.clicked() || craft::ui::runtime::focus::is_focused(ui.ctx(), response.id);
         let requested = ui.ctx().data(|data| data.get_temp::<bool>(font_box_catalog_requested()).unwrap_or(false));
@@ -125,8 +160,13 @@ fn font_box_catalog_requested() -> egui::Id {
 }
 
 impl WordApp {
-    /// The font catalog every font box lists: the process's one catalog.
+    /// The font catalog every font box lists: the process's one catalog (or an isolated test
+    /// catalog when set).
     pub(crate) fn font_catalog(&self) -> Arc<Catalog> {
+        #[cfg(test)]
+        if let Some(catalog) = &self.font_catalog {
+            return Arc::clone(catalog);
+        }
         Arc::clone(Catalog::global())
     }
 

@@ -305,7 +305,16 @@ pub(crate) fn greyed_out(s: &Session, id: &str, facts: impl FnOnce() -> Facts) -
         }
     }
     let comment_ok = id.starts_with("review.") && (id.contains("Comment") || id == "review.reply");
-    let tracked = matches!(id, "review.accept" | "review.reject" | "review.acceptAll" | "review.rejectAll" | "review.trackChanges");
+    let tracked = matches!(
+        id,
+        "review.accept"
+            | "review.reject"
+            | "review.acceptAndNext"
+            | "review.rejectAndNext"
+            | "review.acceptAll"
+            | "review.rejectAll"
+            | "review.trackChanges"
+    );
     match mode {
         "readOnly" => (!facts().exceptions).then_some("the document is protected (read only)"),
         "forms" => (facts().fillable == 0).then_some("the document is protected (read only)"),
@@ -663,10 +672,11 @@ pub(crate) fn typing_pos(s: &Session, p: &Pos) -> Pos {
     let editable: HashSet<u32> = s.doc.perm_ranges().iter().filter(|r| editable_by(r, &s.author)).map(|r| r.id).collect();
     // Count the preceding objects once. Each adjacent marker can then use the matching
     // object directly, forwards for starts and backwards for ends, even with short storage.
-    let index = before.chars().filter(|c| *c == OBJ).count();
+    let index = before.chars().inspect(|_| wordcraft_doc::work::steps(1)).filter(|c| *c == OBJ).count();
     let w = OBJ.len_utf8();
     let mut off = p.off;
     for (ch, object) in after.chars().zip(para.objects.iter().skip(index)) {
+        wordcraft_doc::work::steps(1);
         if ch != OBJ || !matches!(object, InlineObject::PermStart { id, .. } if editable.contains(id)) {
             break;
         }
@@ -677,6 +687,7 @@ pub(crate) fn typing_pos(s: &Session, p: &Pos) -> Pos {
     }
     if let Some(objects) = para.objects.get(..index) {
         for (ch, object) in before.chars().rev().zip(objects.iter().rev()) {
+            wordcraft_doc::work::steps(1);
             if ch != OBJ || !matches!(object, InlineObject::PermEnd { id } if editable.contains(id)) {
                 break;
             }
@@ -684,6 +695,27 @@ pub(crate) fn typing_pos(s: &Session, p: &Pos) -> Pos {
         }
     }
     Pos { off, ..p.clone() }
+}
+
+/// The ranges, in any story, that a document protected as read only, comments only or forms
+/// lets this author edit; `None` when the protection doesn't limit where edits may land. A command
+/// that searches the whole document keeps only its matches inside them, so a match in protected
+/// content (a header repeating a placeholder) is left alone instead of failing the command.
+pub(crate) fn editable_ranges(s: &Session) -> Option<Vec<(Pos, Pos)>> {
+    match s.doc.settings.protection.as_deref()? {
+        "forms" => {
+            let stories = std::iter::once(StoryRef::Body).chain(s.doc.parts.keys().map(|k| StoryRef::Part(*k)));
+            Some(
+                stories
+                    .flat_map(|story| s.doc.control_ranges(story))
+                    .filter(|r| r.control.lock.can_edit())
+                    .map(|r| (r.content_start(), r.end))
+                    .collect(),
+            )
+        }
+        "readOnly" | "comments" => Some(s.doc.perm_ranges().into_iter().filter(|r| editable_by(r, &s.author)).map(|r| (r.start, r.end)).collect()),
+        _ => None,
+    }
 }
 
 /// The first position in an editable range after `from` (wrapping round), for Find Next Region

@@ -2,7 +2,7 @@
 
 Mac-Word is a fork of [storytold/wordcraft](https://github.com/storytold/wordcraft), originally
 forked from `ae5c65b9dd11faf359ce039a2a487e57e3d824a2` (2026-11-03) and updated with upstream
-changes through commit `6c6ac698` (2026-11-26), released here as version **1.0.0**. The upstream
+changes through commit `18b29644b` (2026-12-25, WordCraft 0.22.0), released here as version **1.0.0**. The upstream
 remote is `upstream`; no changes are pushed back to it.
 
 ## How Mac-Word was assembled
@@ -22,7 +22,7 @@ fixed the bugs above and cut GPU memory (see [memory.md](memory.md)).
 | Area | Upstream | Mac-Word |
 |---|---|---|
 | Product name | WordCraft | Mac-Word |
-| Version | 0.19.1 | 1.0.0 |
+| Version | 0.22.0 | 1.0.0 |
 | Bundle id | `ai.storyteller.wordcraft` | `com.manikpruthi.mac-word` |
 | Executable | `WordCraft` (`wordcraft`) | `Mac-Word` (`wordcraft` package, packaged binary renamed) |
 | CLI | `wordcraft-cli` | `mac-word-cli` (packaged rename; package name unchanged) |
@@ -78,6 +78,28 @@ dictionary folder is `~/Library/Application Support/Mac-Word/dictionaries`.
 
 The parity checklist is regenerated with `cargo xtask parity`; `Insert › Screenshot` raises the live
 feature count by one above upstream.
+
+## The 0.22 sync (December 2026)
+
+The 4,123 upstream commits after `6c6ac698` were merged by hand as a three-way merge against the
+fork, not copied over it. Where both sides changed the same thing:
+
+- **Saving**: upstream's file stamps replace the fork's own disk-revision code, with the device and
+  inode added. The fork's rules stay: no overwrite of a file changed on disk, no unprotected copy
+  without consent, and a new password only takes effect after the save succeeded.
+- **Canvas**: upstream's page source draws the fork's 512 px tiles and previews.
+- **Fonts**: upstream's bounded caches, with the fork's saved catalog, parallel scan and Thai fallback.
+- **Windows**: upstream's hidden root window (closing a window closes that window). eframe can't
+  capture such windows, so a run with `--control` keeps the visible root and `ui.screenshot` works;
+  `MACWORD_HIDDEN_ROOT=1` gives a scripted run the windows a person gets, as the benchmarks do.
+- **Ribbon**: below 1440 points the Clipboard and Editing buttons show icons alone and style tiles are
+  narrower, so the Styles gallery stays open at the fork's 1280×820 window.
+- **Default font**: new documents use the bundled Inter, as upstream now does. Documents that ask for
+  Aptos on a Mac without it are drawn in Inter too, so their lines can break differently.
+
+Left out: `crates/validate` and its corpus (about 230,000 lines used only by upstream's CLI), the
+updater, Discord, the ArtCraft Launcher agent link, upstream's workflows, `PRIVACY.md`,
+`docs/progress/` and agent instruction files. Upstream's docs may still mention them.
 
 ## Memory and start-up changes
 

@@ -9,7 +9,7 @@ use craft::ui::primitives::textures::{
 use egui::emath::GuiRounding;
 use egui::{Color32, Rect, Ui, pos2};
 
-use super::source::WordPages;
+use super::source::{SYNC_PIXELS, WordPages};
 
 const TILE_PIXELS: u32 = 512;
 
@@ -21,13 +21,22 @@ struct Tile {
     y: u32,
 }
 
+impl Tile {
+    /// This tile's width (`axis` 0) or height (1) in pixels: the page's last ones are smaller.
+    fn pixels(&self, axis: usize) -> u32 {
+        let (size, at) = if axis == 0 { (self.size[0], self.x) } else { (self.size[1], self.y) };
+        size.saturating_sub(at.saturating_mul(TILE_PIXELS)).clamp(1, TILE_PIXELS)
+    }
+}
+
 impl ThumbSource<Tile> for WordPages {
     fn revision(&self, tile: &Tile, _: &ThumbRequest) -> Revision {
         self.revision_for(tile.page)
     }
 
     fn render(&self, tile: &Tile, request: &ThumbRequest) -> ThumbRender {
-        self.render_picture(tile.page, request.side, request.region)
+        let Some(region) = request.region else { return ThumbRender::Blank };
+        self.render_tile(tile.page, region, [tile.pixels(0), tile.pixels(1)], request.pixels_per_point)
     }
 }
 
@@ -69,6 +78,11 @@ fn paint_page(ui: &Ui, source: &WordPages, tiles: &Thumbnails<Tile>, page: &Plac
     };
     let columns = tile_range(clip.left(), clip.right(), rect.left(), size[0]);
     let rows = tile_range(clip.top(), clip.bottom(), rect.top(), size[1]);
+    if source.caret_page() == Some(page.page) {
+        // Typing shows in the frame of its key while the page's visible tiles are cheap enough to draw in it.
+        let tiles = columns.len() * rows.len();
+        source.set_sync_tiles(tiles as f32 * (TILE_PIXELS * TILE_PIXELS) as f32 <= SYNC_PIXELS);
+    }
     let painter = ui.painter().with_clip_rect(clip);
     for y in rows {
         for x in columns.clone() {

@@ -76,7 +76,7 @@ The honest area-by-area parity picture is kept in [docs/target-app-parity.md](do
 
 Do not run Cargo builds, tests, checks, Clippy, or `cargo xtask ci`, `./build.sh`, or `./package.sh` on the Mini or MacBook. Do not fall back to a local build if CI is unavailable or fails. Ask before making any local-build exception. Local smoke testing means installing and opening the downloaded CI artifact, not compiling it.
 
-On GitHub, open **Actions → Mac-Word arm64 build → Run workflow** for the intended ref. Open the successful run and download `MacWord-<version>-macos-arm64` under **Artifacts** within seven days. Verify the DMG against its included SHA-256 checksum before installing. The app is ad-hoc signed and not notarized. See [the build and release guide](docs/releasing.md) for validation and installation.
+On GitHub, open **Actions → Mac-Word arm64 build → Run workflow** for the intended ref. Open the successful run and download `MacWord-<version>-macos-arm64` under **Artifacts** within seven days. Verify the DMG against its included SHA-256 checksum before installing. The app is ad-hoc signed and not notarized. See [the build and release guide](docs/releasing.md) for validation, installation and the owner-approved local build.
 
 ## Permissions
 
@@ -170,6 +170,11 @@ the macOS allocator to release unused memory sooner.
 - **Memory.** Tiled page rendering, an idle caret, two window drawables, integrated GPU on dual-GPU
   Macs, a 64 MB decoded-picture cache, undo depth 100, a 10,000-glyph cache, four render workers and
   a cached font catalog.
+- **Saving.** A file another program changed is never overwritten: Mac-Word asks for Save As. A
+  password-protected document leaves as plain text only after you confirm an unprotected copy.
+- **Left out of upstream 0.22.** The updater, Discord and ArtCraft Launcher links, the launcher's
+  agent switch, and the stand-alone OOXML validator command. `mac-word-cli mcp` works without a
+  window, inside the two folders it is given.
 - **Build.** Apple Silicon (`arm64`) default in `build.sh` / `package.sh`, fat LTO with one codegen unit and stripped
   symbols; extended attributes are cleared before signing. Tests that need the full language data
   skip cleanly without it.

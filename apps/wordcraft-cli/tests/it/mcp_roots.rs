@@ -1,7 +1,7 @@
-//! Shared rule 18 (#7124): `wordcraft-cli mcp` refuses to start without both
-//! `--automation-read-root` and `--automation-write-root`, refuses `--connect` while the desktop
-//! app doesn't confine its control channel (#3695, #5819), and with both roots refuses files
-//! outside them, through the real binary.
+//! Shared rule 18 (#7124): `mac-word-cli mcp` refuses to start without both
+//! `--automation-read-root` and `--automation-write-root`, refuses `--connect` because the desktop
+//! app doesn't confine its control channel, and with both roots refuses files outside them,
+//! through the real binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -48,11 +48,20 @@ fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-/// Run `wordcraft-cli mcp <args>`, send `lines` on stdin, then hang up.
+/// Run `mac-word-cli mcp <args>` without the suite's AI-MCP flag and with a settings folder that
+/// doesn't exist (nothing saved, so agents aren't let into the window), send `lines` on stdin, then
+/// hang up.
 fn mcp(args: &[String], lines: &[Value]) -> Output {
+    let no_profile = std::env::temp_dir().join(format!("wc-cli-mcp-roots-no-profile-{}", std::process::id()));
+    mcp_with(args, lines, &[("CRAFT_FLAGS", "-AI-MCP".into()), ("WORDCRAFT_PROFILE_DIR", no_profile.into_os_string())])
+}
+
+/// [`mcp`] with these environment variables.
+fn mcp_with(args: &[String], lines: &[Value], env: &[(&str, std::ffi::OsString)]) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_wordcraft-cli"))
         .arg("mcp")
         .args(args)
+        .envs(env.iter().map(|(k, v)| (*k, v)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -100,12 +109,13 @@ fn mcp_refuses_to_start_without_both_roots() {
 }
 
 #[test]
-fn mcp_connect_is_refused_until_the_app_confines_its_control_channel() {
+fn mcp_connect_is_refused_because_the_app_does_not_confine_its_control_channel() {
     let folders = Folders::new("connect");
     let base = folders.0.clone();
     let (read, write) = (s(&base.join("in")), s(&base.join("out")));
-    let why = ["--connect", "#3695", "#5819"];
+    let why = ["--connect", "refused"];
     refused_at_start(&["--connect".into(), "127.0.0.1:9".into()], &why);
+    refused_at_start(&["--connect".into()], &why);
     refused_at_start(
         &["--connect".into(), "127.0.0.1:9".into(), "--automation-read-root".into(), read, "--automation-write-root".into(), write],
         &why,

@@ -5,12 +5,12 @@ set -euo pipefail
 destination="${1:?Supply a directory for the pinned language data}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 revision="$(tr -d '[:space:]' < "$root/craft-i18n.rev")"
-expected_revision=e56d26244bbac099bfd42e23fb12f78a4be418a7
+expected_revision=02f5956811881daad9ea25c87501671b1e140a97
 if [ "$revision" != "$expected_revision" ]; then
     echo "Expected craft-i18n.rev $expected_revision, found $revision" >&2
     exit 1
 fi
-sha256=5f02e8f1380ab5a6ced4b61c04509d9cccfcdfe5805edcb16b23992d90769814
+sha256=5af421ef9e710711cbc82fd835d98943ece08ceb9b486a9d67068fd5e971c090
 archive="$(mktemp)"
 trap 'rm -f "$archive"' EXIT
 

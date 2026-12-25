@@ -32,6 +32,20 @@ include memory the app has already freed. The desktop bundle enables
 
 ## Results
 
+On December 26, 2026, the installed 0.19-based build and the 0.22-based build were measured in turn,
+three runs each, on an Apple-silicon Mac with macOS 27.3, both with thin LTO, `MallocSpaceEfficient=1`
+and the same generated document. Averages of the physical footprint:
+
+- 100% zoom: 57 MB, down from 67 MB.
+- Page width: 61 MB, down from 74 MB.
+- 300% zoom: 62 MB, down from 75 MB.
+- Page width after moving to the end: 65 MB, down from 69 MB.
+
+Single runs differ by up to 25 MB, because the allocator gives pages back at its own pace; live heap
+allocations at the end of the run were 56 MB, down from 64 MB. A cold start reached its first frame
+in 0.22 s (median of five) against 0.24 s, and settled at 100 MB against 103–104 MB.
+
+
 On November 27, 2026, `bench-foreground.py` ran the same generated document on three Mac-Word
 release builds on an Apple-silicon Mac with macOS 27.2.1. The script checks each control response
 and measures physical footprint after the app settles.

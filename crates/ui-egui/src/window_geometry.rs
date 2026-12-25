@@ -8,6 +8,8 @@
 /// GNOME Wayland), and the widest dialogs that fitted 760 pt (Organizer, Define New Multilevel
 /// List) still fit.
 pub const MIN_SIZE: egui::Vec2 = egui::vec2(600.0, 480.0);
+/// The first window's size when no place is saved. Its drawables cost memory in proportion.
+pub const DEFAULT_SIZE: egui::Vec2 = egui::vec2(1280.0, 820.0);
 /// Larger requested sizes are refused. eframe also shrinks the start size to the largest monitor.
 const MAX_SIZE: egui::Vec2 = egui::vec2(16384.0, 16384.0);
 

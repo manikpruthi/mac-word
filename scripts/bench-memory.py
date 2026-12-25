@@ -30,7 +30,7 @@ def main() -> int:
     given_profile = next((a.split("=", 1)[1] for a in sys.argv[2:] if a.startswith("--profile=")), None)
     profile = given_profile or tempfile.mkdtemp(prefix="mac-word-bench-")
     os.makedirs(profile, exist_ok=True)
-    env = dict(os.environ, WORDCRAFT_PROFILE_DIR=profile)
+    env = dict(os.environ, WORDCRAFT_PROFILE_DIR=profile, MACWORD_HIDDEN_ROOT="1")
     args = [app, "--control", str(port)] + (["--sample"] if sample else [])
     t0 = time.monotonic()
     proc = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -4,30 +4,26 @@ use wordcraft_doc::{Document, SectionProps};
 
 pub use craft_latex::{escape_text, latex_to_linear, linear_to_latex};
 
-pub fn import(bytes: &[u8]) -> Document {
-    wordcraft_docx::from_shared_model(craft_latex::import(bytes)).unwrap_or_default()
+use crate::{from_shared, to_shared};
+
+pub fn import(bytes: &[u8]) -> Result<Document, String> {
+    from_shared(craft_latex::import(bytes))
 }
 
-pub fn import_on(bytes: &[u8], page: &SectionProps) -> Document {
-    let mut d = import(bytes);
+pub fn import_on(bytes: &[u8], page: &SectionProps) -> Result<Document, String> {
+    let mut d = import(bytes)?;
     d.last_section = page.clone();
-    d
+    Ok(d)
 }
 
 pub fn parse(text: &str) -> craft_flow::Flow {
     craft_latex::parse(text)
 }
 
-pub fn export(doc: &Document) -> String {
-    match wordcraft_docx::to_shared_model(doc) {
-        Ok(shared) => {
-            let tex = craft_latex::export(&shared);
-            if let Some(rest) = tex.strip_prefix("% Written by WordCraft (https://getartcraft.com/apps/wordcraft).") {
-                format!("% Written by Mac-Word.{rest}")
-            } else {
-                tex
-            }
-        }
-        Err(_) => String::new(),
-    }
+pub fn export(doc: &Document) -> Result<String, String> {
+    let tex = craft_latex::export(&to_shared(doc)?);
+    Ok(match tex.strip_prefix("% Written by WordCraft (https://getartcraft.com/apps/wordcraft).") {
+        Some(rest) => format!("% Written by Mac-Word.{rest}"),
+        None => tex,
+    })
 }

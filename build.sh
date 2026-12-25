@@ -1,6 +1,8 @@
 #!/bin/bash
-# Builds "Mac-Word.app" for Apple Silicon (arm64), ad-hoc signed, into
-# $HOME/Library/Caches/MacWordBuild. Usage: ./build.sh [debug|release]  (default: debug)
+# Builds "Mac-Word.app" for Apple Silicon (arm64) into $HOME/Library/Caches/MacWordBuild.
+# Usage: ./build.sh [debug|release]  (default: debug)
+# Signs with the personal certificate when the keychain already holds it, so privacy grants
+# survive an update; ad-hoc otherwise. MACWORD_REQUIRE_PERSONAL_SIGN=1 refuses the ad-hoc build.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -27,15 +29,30 @@ export MACWORD_BUILD_DATE="${MACWORD_BUILD_DATE:-$(date -u +%Y-%m-%d)}"
 if [ -z "${CRAFT_I18N_DIR:-}" ] && [ -d "../craft-i18n/language-data" ]; then
     export CRAFT_I18N_DIR="$(cd ../craft-i18n && pwd)"
 fi
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$BUILD_DIR/target}"
+
+# The certificate the installed app is signed with. Only its public fingerprint is here.
+SIGN_SHA1="B5A7080245F1506326A1C2E6323612DA91B01575"
+if security find-identity -p codesigning | grep -Fq "$SIGN_SHA1"; then
+    SIGN_IDENTITY="$SIGN_SHA1"
+    REQUIREMENT="identifier \"$BUNDLE_ID\" and certificate leaf = H\"$SIGN_SHA1\""
+elif [ "${MACWORD_REQUIRE_PERSONAL_SIGN:-0}" = 1 ]; then
+    echo "The personal signing certificate ($SIGN_SHA1) is not in the keychain" >&2
+    exit 1
+else
+    SIGN_IDENTITY="-"
+    REQUIREMENT="identifier \"$BUNDLE_ID\""
+fi
 
 TARGET=aarch64-apple-darwin
 rustup target list --installed | grep -qx "$TARGET" || rustup target add "$TARGET"
 
 echo "Compiling $APP_NAME $VERSION for $TARGET ($MODE)…"
+# One at a time: built together, the command line's dependency features would reach the app.
 cargo build --locked ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} -p wordcraft --target "$TARGET"
 cargo build --locked ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} -p wordcraft-cli --target "$TARGET"
 
-BIN_DIR="${CARGO_TARGET_DIR:-target}/$TARGET/$PROFILE_DIR"
+BIN_DIR="$CARGO_TARGET_DIR/$TARGET/$PROFILE_DIR"
 for bin in "$BIN_DIR/wordcraft" "$BIN_DIR/wordcraft-cli"; do
     architectures="$(lipo -archs "$bin")"
     if [ "$architectures" != arm64 ]; then
@@ -69,11 +86,11 @@ printf 'APPL????' >"$APP/Contents/PkgInfo"
 
 # A source file copied in can carry extended attributes, which codesign --strict rejects.
 xattr -cr "$APP"
-codesign --force --sign - --options runtime --entitlements packaging/macos/entitlements.plist \
-    --requirements "=designated => identifier \"$BUNDLE_ID\"" "$APP"
-codesign --force --sign - "$BUILD_DIR/mac-word-cli"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --options runtime --entitlements packaging/macos/entitlements.plist \
+    --requirements "=designated => $REQUIREMENT" "$APP"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$BUILD_DIR/mac-word-cli"
 codesign --verify --strict "$APP"
 codesign --verify --strict "$BUILD_DIR/mac-word-cli"
 
 touch "$BUILD_DIR/.metadata_never_index"
-echo "Built $APP"
+echo "Built $APP (signed with: $SIGN_IDENTITY)"

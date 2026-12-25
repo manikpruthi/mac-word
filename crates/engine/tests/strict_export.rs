@@ -17,8 +17,8 @@ fn try_uncovered_many(n: usize) -> Option<Vec<char>> {
         })
         .take(n)
         .collect();
-    if out.len() < n && option_env!("CRAFT_FONTS_DIR").is_none_or(str::is_empty) {
-        eprintln!("skipped: built without craft-fonts (host has faces covering plane 4; set CRAFT_FONTS_DIR)");
+    if out.len() < n && (cfg!(target_os = "macos") || option_env!("CRAFT_FONTS_DIR").is_none_or(str::is_empty)) {
+        eprintln!("skipped: macOS, or built without craft-fonts (host has faces covering plane 4; set CRAFT_FONTS_DIR)");
         return None;
     }
     assert_eq!(out.len(), n, "the host has faces covering all of plane 4");

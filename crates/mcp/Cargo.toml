@@ -20,4 +20,5 @@ log = { workspace = true }
 # lookup, which do not build for wasm32.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wordcraft-control-key = { workspace = true }
-craft = { workspace = true, features = ["automation"] }
+# The control channel's client and the shared `agent_folders` tool.
+craft = { workspace = true, features = ["automation", "automation-agents", "control"] }

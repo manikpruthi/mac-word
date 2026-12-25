@@ -49,7 +49,7 @@ def main() -> int:
         contents = Path(app) / "Contents"
         with (contents / "Info.plist").open("rb") as stream:
             binary = contents / "MacOS" / plistlib.load(stream)["CFBundleExecutable"]
-        proc = subprocess.Popen([binary, "--control", str(port), doc], env=dict(os.environ, MACWORD_PROFILE_DIR=profile))
+        proc = subprocess.Popen([binary, "--control", str(port), doc], env=dict(os.environ, MACWORD_PROFILE_DIR=profile, MACWORD_HIDDEN_ROOT="1"))
         try:
             return benchmark(proc, port, profile)
         finally:

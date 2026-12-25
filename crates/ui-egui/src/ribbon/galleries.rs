@@ -11,8 +11,8 @@ use craft::ui::contract::{
 };
 use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::menu::{Menu, MenuItem};
+use craft::ui::primitives::ContentPainterCx;
 use craft::ui::primitives::textures::{Revision, TextureStore, TextureStoreOptions, fit_rect};
-use craft::ui::primitives::{ContentPainterCx, IconSpec};
 use craft::ui::runtime::commands::resolve;
 use craft::ui::runtime::env::Env;
 use craft::ui::tile_grid::{CaptionPlace, GridZoom, Tile, TileGrid};
@@ -21,11 +21,12 @@ use serde_json::json;
 use wordcraft_doc::props::CharProps;
 use wordcraft_doc::{Block, Document, Paragraph, Table, para_block};
 
+use super::common::gallery_rows;
 use crate::WordApp;
 use crate::previews::{SnippetOptions, dim, picture_key, preview_revision, snippet_blocks, style_revision, style_snippet};
 
 /// The basic shapes of Insert › Shapes: tooltip, `insert.shape` kind and the registered icon.
-const SHAPE_TILES: [(&str, &str, &str); 9] = [
+pub(super) const SHAPE_TILES: [(&str, &str, &str); 9] = [
     ("Rectangle", "rectangle", "shape.rectangle"),
     ("Rounded Rectangle", "roundedRectangle", "shape.roundedRectangle"),
     ("Oval", "ellipse", "shape.ellipse"),
@@ -46,6 +47,8 @@ const STYLE_SETS: [&str; 7] = ["default", "basic", "lines", "shaded", "casual", 
 /// Width of the rendered style sample in page points, the same class as the snippet sizes beside it: the
 /// first letters of the sample. The tile scales the picture into its own extent.
 const STYLE_TILE_W: f32 = 68.0;
+/// The same in a window too narrow for labelled small buttons, where three tiles must fit beside the other groups.
+const STYLE_TILE_W_NARROW: f32 = 56.0;
 
 /// The interface mode, read once per gallery.
 fn interface_mode(ui: &Ui) -> Mode {
@@ -75,7 +78,7 @@ fn crop_left(img: &ColorImage, width: usize) -> ColorImage {
 }
 
 /// A Styles gallery tile: the sample letters in style `id`, the first line starting at the tile's edge.
-pub(crate) fn style_tile_image(doc: &Document, id: &str, ppp: f32, dark_page: bool, dark: bool) -> ColorImage {
+pub(crate) fn style_tile_image(doc: &Document, id: &str, ppp: f32, dark_page: bool, dark: bool, width: f32) -> ColorImage {
     // Sample letters in the interface's script (`АаБбВвГг` in Russian).
     let mut p = Paragraph::with_text(tl!("AaBbCcDd"), CharProps::default()).styled(id);
     p.props.space_before = Some(0.0);
@@ -86,7 +89,7 @@ pub(crate) fn style_tile_image(doc: &Document, id: &str, ppp: f32, dark_page: bo
     p.props.borders = None;
     p.props.shading = None;
     let Some(img) = style_snippet(doc, p, 220.0, 30.0, ppp, 1.0, dark_page) else { return blank_image() };
-    let mut img = crop_left(&img, (STYLE_TILE_W * ppp).round().max(1.0) as usize);
+    let mut img = crop_left(&img, (width * ppp).round().max(1.0) as usize);
     if dark && !dark_page {
         dim(&mut img);
     }
@@ -166,18 +169,23 @@ pub(crate) fn styles(ui: &mut Ui, app: &mut WordApp, current: Option<&str>) {
     let ppp = ui.ctx().pixels_per_point();
     let revision = style_revision(app, mode);
     let dark_page = app.session.view.dark_mode;
-    let entries: Vec<(String, String)> = app.session.doc.styles.gallery().iter().map(|s| (s.id.clone(), crate::i18n::style_name(s))).collect();
+    let entries = app.previews.style_gallery(&app.session.doc, app.session.rev());
     let current = current.unwrap_or("Normal").to_string();
+    let narrow = super::common::is_narrow(ui);
+    let (width, aspect) = if narrow { (STYLE_TILE_W_NARROW, ThumbAspect::new(14, 12)) } else { (STYLE_TILE_W, ThumbAspect::new(17, 12)) };
     let out = {
         let doc = &app.session.doc;
-        let previews = preview_painters("style", &entries, ppp, revision, |id| style_tile_image(doc, id, ppp, dark_page, dark));
+        let kind = if narrow { "style.narrow" } else { "style" };
+        let previews = preview_painters(kind, &entries, ppp, revision, |id| style_tile_image(doc, id, ppp, dark_page, dark, width));
         let items = image_items(&entries, &previews);
         // Each tile shows the sample's first letters at their size: a large thumbnail as wide as `STYLE_TILE_W` crops
         // them (68 by 48 points), so the sample is not scaled down, with the style's name under it.
+        // The gallery takes the ribbon's own row height, so its column of three scroll buttons is as tall as the
+        // three small rows beside it and the gallery fills the body.
         Gallery::new(tl!("Styles"), &items, Some(&current))
             .tiles(6, 3)
             .thumb(ThumbSize::Large)
-            .aspect(ThumbAspect::new(17, 12))
+            .aspect(aspect)
             .caption(CaptionPlace::Below)
             .framed()
             .more(GalleryMore::Command(CommandRef::with_params("view.stylesPane", json!({"value": true}))))
@@ -219,9 +227,10 @@ pub(crate) fn style_sets(ui: &mut Ui, app: &mut WordApp) {
     // Each tile is a small page (title, heading, paragraph) at the large thumbnail size, about as wide as high as the
     // image `style_set_image` renders, so the title and heading read as they did in the old ribbon. All seven show at
     // full width, so no buttons stand beside them, as in the old ribbon.
-    let out =
-        Gallery::new(tl!("Style Sets"), &items, None).tiles(7, 4).thumb(ThumbSize::Large).aspect(ThumbAspect::new(12, 11)).spare_buttons().show(ui);
-    if let Some(name) = out.picked {
+    let out = gallery_rows(ui, |ui| {
+        Gallery::new(tl!("Style Sets"), &items, None).tiles(7, 4).thumb(ThumbSize::Large).aspect(ThumbAspect::new(12, 11)).spare_buttons().show(ui)
+    });
+    if let Some(name) = out.and_then(|out| out.picked) {
         let _ = app.run("design.styleSet", json!({"name": name}));
     }
 }
@@ -250,9 +259,11 @@ pub(crate) fn table_styles(ui: &mut Ui, app: &mut WordApp) {
         // Each tile shows a 5×4 table sample at the large thumbnail size in the 3:2 landscape
         // ratio `table_style_image` renders (112×74 pt including margins), matching the sibling
         // `Styles` and `Style Sets` galleries and v0.18.1's ribbon previews.
-        Gallery::new(tl!("Table Styles"), &items, None).tiles(7, 4).thumb(ThumbSize::Large).aspect(ThumbAspect::new(3, 2)).show(ui)
+        gallery_rows(ui, |ui| {
+            Gallery::new(tl!("Table Styles"), &items, None).tiles(7, 4).thumb(ThumbSize::Large).aspect(ThumbAspect::new(3, 2)).show(ui)
+        })
     };
-    if let Some(style) = out.picked {
+    if let Some(style) = out.and_then(|out| out.picked) {
         let _ = app.run("table.style", json!({"style": style}));
     }
 }
@@ -293,14 +304,16 @@ pub(crate) fn shapes(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
         .select(SelectMode::None)
         .activate(ActivateOn::Click)
         .card_columns(SHAPE_COLUMNS)
-        .content_cells()
+        // about 33 pt cells, as before the port (#7828): a medium thumbnail at 1.2x.
+        .thumb_size(ThumbSize::Medium)
+        .zoom(GridZoom::Fixed(1.2))
         // Every shape shows, as in production; the menu's body is the one scroll.
         .natural_height(true)
         .caption(CaptionPlace::None)
         .enabled(enabled)
         .show_items(ui, &Indexed(SHAPE_TILES.len()), &mut |at, _| {
             let (label, _, icon) = SHAPE_TILES.get(*at).copied().unwrap_or(("", "", "shape.rectangle"));
-            Tile::new(crate::tl!(label)).icon(IconSpec::svg(crate::icons::id(icon)))
+            Tile::new(crate::tl!(label)).icon(crate::icons::spec(icon))
         });
     if let Some((_, kind, _)) = picked(&out.response.events).and_then(|at| SHAPE_TILES.get(at))
         && app.run("insert.shape", json!({"kind": kind})).is_ok()
@@ -374,10 +387,10 @@ mod tests {
     #[test]
     fn style_tile_keeps_opaque_paper_and_legible_contrast_in_dark_mode() {
         let doc = Document::new();
-        let light = style_tile_image(&doc, "Normal", 1.0, false, false);
-        let dark = style_tile_image(&doc, "Normal", 1.0, false, true);
-        let dark_page_light_ui = style_tile_image(&doc, "Normal", 1.0, true, false);
-        let dark_page_dark_ui = style_tile_image(&doc, "Normal", 1.0, true, true);
+        let light = style_tile_image(&doc, "Normal", 1.0, false, false, STYLE_TILE_W);
+        let dark = style_tile_image(&doc, "Normal", 1.0, false, true, STYLE_TILE_W);
+        let dark_page_light_ui = style_tile_image(&doc, "Normal", 1.0, true, false, STYLE_TILE_W);
+        let dark_page_dark_ui = style_tile_image(&doc, "Normal", 1.0, true, true, STYLE_TILE_W);
 
         assert!(light.pixels.iter().all(|p| p.a() == 255), "light-mode style tile keeps opaque paper");
         assert!(dark.pixels.iter().all(|p| p.a() == 255), "dark-mode style tile keeps opaque paper (not a translucent veil)");
@@ -427,7 +440,7 @@ mod tests {
         style.para.indent_left = Some(0.0);
         style.para.indent_first = Some(-36.0);
         Arc::make_mut(&mut doc.styles).upsert(style);
-        let preview = style_tile_image(&doc, "Hanging", 1.0, false, false);
+        let preview = style_tile_image(&doc, "Hanging", 1.0, false, false, STYLE_TILE_W);
         let [w, h] = preview.size;
         let inked: Vec<bool> = (0..w).map(|x| (0..h).any(|y| preview.pixels.get(y * w + x).is_some_and(|p| p.a() > 0 && p.r() < 160))).collect();
         let first = inked.iter().position(|&i| i).expect("the preview has text");
