@@ -14,8 +14,7 @@ plan/
 /craft-i18n
 __pycache__/
 
-# Keep personal agent instruction files out of the repository.
+# Agent instruction files never belong in this repo (rules live in global config).
 AGENTS.md
-!/AGENTS.md
 CLAUDE.md
 GEMINI.md
