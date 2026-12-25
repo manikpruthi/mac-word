@@ -32,6 +32,7 @@ def render(template: bytes, version: str, commit: str) -> bytes:
         raise ValueError("expected the app-owned application plist template")
     for key in ASSOCIATIONS:
         data.pop(key, None)
+    data.pop("CFBundleIconName", None)  # The Nightly bundle ships only its own ICNS.
     data.update(
         CFBundleDisplayName="WordCraft Nightly",
         CFBundleName="WordCraft Nightly",

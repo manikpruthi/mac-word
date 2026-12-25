@@ -27,6 +27,9 @@ The UI icons are SVG files in `crates/ui-egui/icons/`, one row each below. Gener
 | `assets/app-icon/hicolor/48x48/apps/ai.storyteller.wordcraft.png` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |
 | `assets/app-icon/hicolor/512x512/apps/ai.storyteller.wordcraft.png` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |
 | `assets/app-icon/mac-word.svg` | Manik Pruthi | Original vector artwork | MIT OR Apache-2.0 | Fold icon, a folded page on a cobalt field |
+| `assets/app-icon/MacWordIcon.icon/icon.json` | Manik Pruthi | Layers adapted from `assets/app-icon/mac-word.svg` | MIT OR Apache-2.0 | Fold icon manifest for macOS 26 and later |
+| `assets/app-icon/MacWordIcon.icon/Assets/page.svg` | Manik Pruthi | Adapted from `assets/app-icon/mac-word.svg` | MIT OR Apache-2.0 | Folded page layer for the macOS 26+ icon |
+| `assets/app-icon/Assets.car` | Manik Pruthi | Compiled from `MacWordIcon.icon` by `packaging/icons/mac-word-catalog.sh` | MIT OR Apache-2.0 | Layered macOS bundle icon |
 | `assets/app-icon/mac-word.icns` | Manik Pruthi | Rendered from `assets/app-icon/mac-word.svg` by `packaging/icons/mac-word-icon.sh` | MIT OR Apache-2.0 | macOS bundle icon |
 | `assets/app-icon/mac-word.ico` | Manik Pruthi | Rendered from `assets/app-icon/mac-word.svg` by `packaging/icons/mac-word-icon.sh` | MIT OR Apache-2.0 | Windows build icon |
 | `assets/app-icon/mac-word-macos-512.png` | Manik Pruthi | Rendered from `assets/app-icon/mac-word.svg` by `packaging/icons/mac-word-icon.sh` | MIT OR Apache-2.0 | macOS window icon (eframe) |

@@ -271,6 +271,11 @@ fn decode_png(bytes: &[u8]) -> Option<ClipboardImage> {
 
 /// Window, Dock and taskbar icon.
 fn app_icon() -> Option<egui::IconData> {
+    // Packaged macOS builds let the Dock render the bundle icon in every launch state.
+    #[cfg(target_os = "macos")]
+    if std::env::current_exe().is_ok_and(|exe| exe.with_file_name("../Resources/Assets.car").is_file()) {
+        return Some(egui::IconData::default());
+    }
     #[cfg(target_os = "macos")]
     let png: &[u8] = include_bytes!("../../../assets/app-icon/mac-word-macos-512.png");
     #[cfg(not(target_os = "macos"))]

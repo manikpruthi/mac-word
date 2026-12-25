@@ -5,6 +5,11 @@ Mac-Word uses **Fold**, an original cobalt-blue icon with a folded document.
 `./packaging/icons/mac-word-icon.sh` from the repository root to regenerate
 the Mac-Word ICNS, ICO and PNG assets with `sips`, `iconutil` and Cargo.
 
+[`MacWordIcon.icon`](MacWordIcon.icon) provides the layered macOS 26+ icon, with a cobalt
+background in both Default and Dark appearances. After updating its artwork, run
+`./packaging/icons/mac-word-catalog.sh` with Xcode 26 or later selected to regenerate the
+bundled `Assets.car`. The ICNS remains the fallback for earlier macOS releases.
+
 ## WordCraft app icon
 
 A **page and pen**: a sheet of paper with a folded corner and ruled lines, with a fountain pen

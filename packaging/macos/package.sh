@@ -118,6 +118,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
 cp "$WORK/bin/wordcraft" "$APP/Contents/MacOS/Mac-Word"
 cp "$ROOT/assets/app-icon/mac-word.icns" "$APP/Contents/Resources/Mac-Word.icns"
+cp "$ROOT/assets/app-icon/Assets.car" "$APP/Contents/Resources/Assets.car"
 # Licences of the embedded craft-fonts fonts (only when built with CRAFT_FONTS_DIR).
 copy_docs "$APP/Contents/Resources"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \

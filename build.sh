@@ -51,6 +51,7 @@ cp "$BIN_DIR/wordcraft" "$APP/Contents/MacOS/$APP_EXECUTABLE"
 cp "$BIN_DIR/wordcraft-cli" "$BUILD_DIR/mac-word-cli"
 
 cp assets/app-icon/mac-word.icns "$APP/Contents/Resources/$APP_EXECUTABLE.icns"
+cp assets/app-icon/Assets.car "$APP/Contents/Resources/Assets.car"
 cp NOTICE ATTRIBUTION.md LICENSE-MIT LICENSE-APACHE "$APP/Contents/Resources/"
 if [ -n "${CRAFT_FONTS_DIR:-}" ]; then
     for license in "$CRAFT_FONTS_DIR"/fonts/*/OFL.txt; do

@@ -150,8 +150,9 @@ the macOS allocator to release unused memory sooner.
 
 ## Differences from WordCraft
 
-- **Identity.** Named Mac-Word, version 1.0.0, bundle id `com.manikpruthi.mac-word`, a cobalt-blue folded-page icon,
-  settings and logs under Mac-Word. Help › About and File › About show a single Mac-Word page
+- **Identity.** Named Mac-Word, version 1.0.0, bundle id `com.manikpruthi.mac-word`, with settings
+  and logs under Mac-Word. The cobalt folded-page Dock icon stays blue in the Default and Dark
+  icon styles, including while the app is closed. Help › About and File › About show a single Mac-Word page
   with Manik Pruthi, the version and the licence. Dictionary licences open in the standalone
   Language data dialog through `ui.dialog`.
 - **Private.** No update checks, self-updater, update URLs, Discord or ArtCraft links: the app

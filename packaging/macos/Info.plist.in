@@ -30,6 +30,8 @@
   <string>@BUILD_SHA@</string>
   <key>CFBundleIconFile</key>
   <string>Mac-Word</string>
+  <key>CFBundleIconName</key>
+  <string>MacWordIcon</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>
   <!-- Return unused allocator pages sooner when the desktop app runs. -->

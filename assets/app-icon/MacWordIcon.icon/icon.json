@@ -1,0 +1,17 @@
+{
+  "fill-specializations": [
+    {"value": {"solid": "srgb:0.14118,0.36471,0.75686,1.00000"}},
+    {
+      "appearance": "dark",
+      "value": {"solid": "srgb:0.14118,0.36471,0.75686,1.00000"}
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {"glass": false, "image-name": "page.svg", "name": "Folded page"}
+      ]
+    }
+  ],
+  "supported-platforms": {"squares": ["macOS"]}
+}
